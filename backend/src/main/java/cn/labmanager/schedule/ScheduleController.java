@@ -1,0 +1,83 @@
+package cn.labmanager.schedule;
+
+import cn.labmanager.lesson.LessonService;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.Map;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api")
+public class ScheduleController {
+  private final ScheduleService schedules;
+  private final TimetableExportService exports;
+  private final LessonService lessons;
+
+  public ScheduleController(ScheduleService schedules, TimetableExportService exports,
+      LessonService lessons) {
+    this.schedules = schedules;
+    this.exports = exports;
+    this.lessons = lessons;
+  }
+
+  @GetMapping("/timetable")
+  public Object timetable(@RequestParam long termId, @RequestParam String start, @RequestParam String end) {
+    return lessons.timetable(start, end, termId);
+  }
+
+  @PostMapping("/timetable/entries")
+  public Map<String, Object> addEntry(@RequestBody Map<String, Object> body) {
+    return schedules.addEntry(body);
+  }
+
+  @GetMapping("/timetable/handover/{classId}")
+  public Object handoverOptions(@PathVariable long classId) {
+    return schedules.handoverOptions(classId);
+  }
+
+  @PostMapping("/timetable/handover/{classId}")
+  public Object handover(@PathVariable long classId, @RequestBody Map<String, Object> body) {
+    return schedules.handover(classId, body);
+  }
+
+  @GetMapping("/terms/{termId}/days-off")
+  public Map<String, String> daysOff(@PathVariable long termId) {
+    return schedules.daysOff(termId);
+  }
+
+  @PutMapping("/terms/{termId}/days-off/{date}")
+  public Object changeDayOff(@PathVariable long termId,
+                             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                             @RequestBody Map<String, Object> body) {
+    return schedules.changeDayOff(termId, date, body);
+  }
+
+  @GetMapping("/timetable/export")
+  public ResponseEntity<byte[]> export(
+      @RequestParam long termId,
+      @RequestParam int week,
+      @RequestParam(required = false) Long classId,
+      @RequestParam(required = false) Long teacherId,
+      @RequestParam(required = false) Long roomId)
+      throws IOException {
+    return ResponseEntity.ok()
+        .contentType(
+            MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        .header("Content-Disposition", "attachment; filename=timetable.xlsx")
+        .body(exports.export(termId, week, classId, teacherId, roomId));
+  }
+
+  @PostMapping("/imports/timetable")
+  public Map<String, Object> importTimetable(@RequestBody Map<String, Object> body) {
+    return schedules.importTimetable(body);
+  }
+
+  @PostMapping("/lessons/{lessonId}/adjust")
+  public void adjust(@PathVariable long lessonId, @RequestBody Map<String, Object> body) {
+    schedules.adjust(lessonId, body);
+  }
+}

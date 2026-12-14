@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="792" height="650" viewBox="0 0 792 650" fill="none" role="img" aria-label="晴空下，笑脸电脑放飞纸飞机">
+  <defs>
+    <pattern id="sky-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" stroke="#22799c" stroke-opacity=".16"/>
+    </pattern>
+    <pattern id="checker" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M0 0H10V10H0zm10 10h10v10H10z" fill="#123b4c"/>
+    </pattern>
+    <linearGradient id="sky" x1="82" y1="18" x2="750" y2="618" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b6ebff"/><stop offset="1" stop-color="#71cff7"/>
+    </linearGradient>
+    <linearGradient id="monitor-screen" x1="393" y1="320" x2="596" y2="475" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#274f6b"/><stop offset="1" stop-color="#112e46"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="660" y1="214" x2="755" y2="266" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffdf0"/><stop offset="1" stop-color="#ffea69"/>
+    </linearGradient>
+    <clipPath id="screen-clip"><rect x="388" y="322" width="217" height="139" rx="18"/></clipPath>
+  </defs>
+  <rect width="792" height="650" fill="url(#sky)"/>
+  <rect x="420" width="372" height="469" fill="url(#sky-grid)"/>
+  <path d="M293 650c44-168 137-294 254-372 70-46 155-75 245-85v457Z" fill="#96def7"/>
+  <path d="M372 648c58-152 141-240 264-301 47-23 100-38 156-44v345Z" fill="#81d2f3"/>
+  <path d="M678 382c46-22 85-28 114-30v298H587c12-111 38-233 91-268Z" fill="#57bddf" fill-opacity=".48"/>
+
+  <g class="scene-rays" stroke="#fff9de" stroke-linecap="round">
+    <path d="m660 32 3 23m69 8-12 19m52 36-25 8m-144-74 9 20m-61 24 21 8" stroke-width="7"/>
+    <path d="m768 170 16 2m-223-14-18 3" stroke-width="4" opacity=".8"/>
+  </g>
+  <g class="scene-sun" transform="translate(16 4) translate(657 142) scale(.90) translate(-657 -142)">
+    <circle cx="657" cy="142" r="81" fill="#ffdf4e"/>
+    <path d="M609 103a60 60 0 0 1 56-23" stroke="#fff3a8" stroke-width="7" stroke-linecap="round"/>
+    <path d="M701 170a47 47 0 0 1-39 23" stroke="#edb938" stroke-width="2" stroke-linecap="round" opacity=".62"/>
+  </g>
+  <path d="M446 185c13-21 37-17 49-4 11-7 28-1 30 10 10-4 23 1 25 10h-119c0-9 6-15 15-16Z" fill="#f7fcff" opacity=".86"/>
+  <path d="M703 296a26 26 0 0 1 43-3c13-11 36-10 46 1v31h-107c1-14 8-23 18-29Z" fill="#ecfbfc" opacity=".92"/>
+  <path d="M0 508c90 11 160 49 237 58 97 11 151 0 213-26 106-45 207-49 342-26v136H0Z" fill="#fff8e5"/>
+  <path d="M0 574c116-5 184 49 325 42s223-83 467-68m-792 54c131 0 200 45 327 39s239-79 465-71" stroke="#eedfb0" stroke-width="1.5"/>
+  
+  
+  <path d="M649 512c36-14 87-18 143-11" stroke="#f6c43f" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+  <ellipse cx="511" cy="566" rx="211" ry="27" fill="#1b664d" opacity=".13"/>
+
+  <g class="scene-trail" stroke="#237a9e" stroke-linecap="round">
+    <path d="M550 281c52-61 114-89 172-83" stroke-width="2" stroke-dasharray="4 10" opacity=".52" class="scene-flight-path"/>
+    <path d="M657 269c18-12 38-20 56-22" stroke-width="2" opacity=".7"/>
+  </g>
+  <g class="scene-plane">
+    <path d="m675 225 96-33-41 63-17-17-20 11 4-19Z" fill="url(#paper)" stroke="#133b4d" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="m697 230 74-38-58 46m-16-8-4 19 20-11" stroke="#133b4d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g class="scene-spark scene-spark-one" opacity=".35" transform="translate(706 355)">
+    <path d="M0-19c3 12 6 15 19 19-13 3-16 6-19 19C-4 6-7 3-19 0-7-4-4-7 0-19Z" fill="#fff9df" stroke="#18495a" stroke-width="2.4"/>
+  </g>
+  <g class="scene-spark scene-spark-two" transform="translate(304 383)">
+    <path d="M0-15c3 10 5 12 15 15-10 3-12 5-15 15-3-10-5-12-15-15 10-3 12-5 15-15Z" fill="#ffde52" stroke="#164252" stroke-width="2.4"/>
+  </g>
+  <g class="scene-spark scene-spark-three" transform="translate(652 468)">
+    <path d="M0-10c2 6 4 8 10 10-6 2-8 4-10 10C-2 4-4 2-10 0c6-2 8-4 10-10Z" fill="#fff8df"/>
+  </g>
+  <path d="M252 459h16m-8-8v16m476-40h14m-7-7v14" stroke="#1a6884" stroke-opacity=".58" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="285" cy="496" r="4" fill="#fff8df"/>
+  <circle cx="728" cy="387" r="4" fill="#206c88"/>
+
+  <g class="scene-computer">
+    <g transform="rotate(-9 513 447)" stroke="#143b4b" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m474 480 56-6 4 42 32 6c8 2 12 8 12 14l-126 6-2-12c0-5 5-10 12-12l27-5Z" fill="#7fd7ff" stroke-width="4"/>
+      <path d="m452 542 126-6v9l-124 7Z" fill="#38688d" stroke-width="4"/>
+      <path d="m393 291 203-17 37 21c13 7 18 15 18 31v127c0 16-8 24-24 27l-49 9-196 3Z" fill="#efb841" stroke-width="5"/>
+      <path d="m622 328 29-9v134c0 14-7 22-20 26l-10 2Z" fill="#f5c844" stroke-width="3"/>
+      <path d="M630 359v61m8-63v61" stroke="#9e7126" stroke-width="2.5"/>
+      <rect x="368" y="298" width="254" height="197" rx="29" fill="#ffda4f" stroke-width="5"/>
+      <path d="M380 342v-12c0-11 7-18 17-20h61" stroke="#fff6b1" stroke-width="5"/>
+      <rect x="383" y="316" width="226" height="151" rx="24" fill="#fff9dc" stroke-width="4"/>
+      <rect x="388" y="322" width="217" height="139" rx="18" fill="url(#monitor-screen)" stroke-width="3"/>
+      <g clip-path="url(#screen-clip)" stroke="none">
+        <path d="M388 345 548 322h43L388 373Zm9 83 207-70v10l-204 72Z" fill="#97e5ff" opacity=".10"/>
+        <path class="scene-scan" d="M380 333h241v2H380Z" fill="#acf7eb" opacity=".64"/>
+        <g class="scene-eyes" fill="#a7f5d5">
+          <rect x="454" y="371" width="14" height="22" rx="7"/>
+          <rect x="521" y="371" width="14" height="22" rx="7"/>
+        </g>
+        <path d="M475 402c10 16 29 17 40 0" stroke="#a7f5d5" stroke-width="5.2" stroke-linecap="round"/>
+        <path d="M419 427h151m-142 6h131" stroke="#81daca" stroke-opacity=".27" stroke-width="1.4"/>
+        <path d="M403 343v-7h9m174 0h8v7" stroke="#93e4d0" stroke-opacity=".62" stroke-width="1.6"/>
+      </g>
+      <path d="M397 481h29m7 0h8" stroke-width="3"/>
+      <circle cx="575" cy="480" r="3" fill="#fbf4bd" stroke-width="1.5"/>
+      <circle class="power-led" cx="591" cy="480" r="5.3" fill="#5bbd86" stroke-width="2"/>
+    </g>
+  </g>
+  <g class="scene-keyboard" transform="rotate(-5 458 555)" stroke="#163e4d" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m357 531 173 1 38 26-9 16-241-4-4-11Z" fill="#8cd7f4" stroke-width="4"/>
+    <path d="m357 526 172 1 39 29-252 2Z" fill="#fff9e2" stroke-width="4"/>
+    <path d="M359 536h16m9 0h16m8 0h16m8 0h16m8 0h16m8 0h16m8 0h16m-178 10h16m8 0h16m8 0h16m9 0h60m9 0h16m9 0h15m8 0h15" stroke-width="3.5"/>
+    <path d="m318 567 234 3" stroke="#5faec5" stroke-width="2"/>
+  </g>
+  <path d="M607 555c9-10 26-14 38-5 7 5 12 14 9 22-4 10-18 16-32 13-18-3-24-18-15-30Z" fill="#fff8df" stroke="#163e4d" stroke-width="3"/>
+  <path d="M625 549c0 3 1 6 3 9m-16 10c10 2 24-2 35-11" stroke="#163e4d" stroke-width="2" stroke-linecap="round"/>
+  <rect x="43" y="616" width="59" height="10" fill="url(#checker)" opacity=".72"/>
+  <path d="M111 621h49" stroke="#8ea39c" stroke-width="1.5"/>
+</svg>

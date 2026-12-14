@@ -1,0 +1,213 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue';
+import { request, runAction } from '../api';
+import { appState, selectedTerm, termClasses, termPeriods } from '../store';
+import { randomUuid } from '../utils';
+
+const open = defineModel<boolean>({ required: true });
+const props = defineProps<{ week: number }>();
+const emit = defineEmits<{ saved: [] }>();
+const form = reactive({
+  classCode: '',
+  courseCode: '',
+  roomCode: '',
+  weekday: 1,
+  periodNo: 0,
+  startWeek: 1,
+  endWeek: 1,
+  weekPattern: 'all',
+});
+const busy = ref(false);
+const key = ref('');
+const maxWeek = computed(() => {
+  const term = selectedTerm.value;
+  if (!term) return 1;
+  return Math.max(
+    1,
+    Math.min(
+      54,
+      Math.floor((Date.parse(term.ends_on) - Date.parse(term.first_week_monday)) / 604800000) + 1,
+    ),
+  );
+});
+const selectedPeriod = computed(() =>
+  termPeriods.value.find((period) => period.period_no === form.periodNo),
+);
+const canSave = computed(
+  () =>
+    form.classCode &&
+    form.courseCode &&
+    form.roomCode &&
+    !!selectedPeriod.value &&
+    form.startWeek >= 1 &&
+    form.endWeek >= form.startWeek &&
+    form.endWeek <= maxWeek.value,
+);
+watch(open, (visible) => {
+  if (!visible) return;
+  const currentWeek = Math.max(1, Math.min(props.week, maxWeek.value));
+  Object.assign(form, {
+    classCode: termClasses.value.length === 1 ? termClasses.value[0]!.code : '',
+    courseCode: appState.catalogs.courses.length === 1 ? appState.catalogs.courses[0]!.code : '',
+    roomCode: appState.catalogs.rooms.length === 1 ? appState.catalogs.rooms[0]!.code : '',
+    weekday: 1,
+    periodNo: termPeriods.value[0]?.period_no ?? 0,
+    startWeek: currentWeek,
+    endWeek: currentWeek,
+    weekPattern: 'all',
+  });
+  key.value = randomUuid();
+});
+
+async function save() {
+  if (!canSave.value || busy.value) return;
+  busy.value = true;
+  try {
+    const saved = await runAction(
+      () =>
+        request('/timetable/entries', 'POST', {
+          ...form,
+          termId: appState.termId,
+          idempotencyKey: key.value,
+        }),
+      '已保存到我的课表',
+    );
+    if (saved) {
+      open.value = false;
+      emit('saved');
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <el-dialog
+    v-model="open"
+    title="添加我的课次"
+    width="590"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
+  >
+    <div class="schedule-entry-note">
+      <strong>授课教师：{{ appState.user?.displayName }}</strong>
+      <span>按管理员设置的作息排课，不会替换已有课表。</span>
+    </div>
+    <el-form label-position="top" :disabled="busy" @submit.prevent="save">
+      <div class="schedule-entry-fields">
+        <el-form-item label="班级">
+          <el-select
+            v-model="form.classCode"
+            filterable
+            placeholder="选择负责班级"
+            aria-label="班级"
+          >
+            <el-option
+              v-for="item in termClasses"
+              :key="item.id"
+              :value="item.code"
+              :label="item.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="课程">
+          <el-select v-model="form.courseCode" filterable placeholder="选择课程" aria-label="课程">
+            <el-option
+              v-for="item in appState.catalogs.courses"
+              :key="item.id"
+              :value="item.code"
+              :label="item.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="星期">
+          <el-select v-model="form.weekday" aria-label="星期">
+            <el-option
+              v-for="(label, index) in ['周一', '周二', '周三', '周四', '周五']"
+              :key="label"
+              :label="label"
+              :value="index + 1"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="节次">
+          <el-select v-model="form.periodNo" aria-label="节次">
+            <el-option
+              v-for="item in termPeriods"
+              :key="item.id"
+              :value="item.period_no"
+              :label="`${item.label} · ${item.starts_at.slice(0, 5)}–${item.ends_at.slice(0, 5)}`"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="上课地点">
+          <el-select
+            v-model="form.roomCode"
+            filterable
+            placeholder="选择机房或教室"
+            aria-label="上课地点"
+          >
+            <el-option
+              v-for="item in appState.catalogs.rooms"
+              :key="item.id"
+              :value="item.code"
+              :label="item.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="重复方式">
+          <el-select v-model="form.weekPattern" aria-label="重复方式">
+            <el-option label="每周" value="all" /><el-option label="单周" value="odd" /><el-option
+              label="双周"
+              value="even"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始周"
+          ><el-input-number v-model="form.startWeek" :min="1" :max="maxWeek" aria-label="开始周"
+        /></el-form-item>
+        <el-form-item label="结束周"
+          ><el-input-number
+            v-model="form.endWeek"
+            :min="form.startWeek"
+            :max="maxWeek"
+            aria-label="结束周"
+        /></el-form-item>
+      </div>
+      <p class="muted">保存时检查教师、班级和地点冲突；同一周只排一次。</p>
+      <div class="schedule-entry-actions">
+        <el-button :disabled="busy" @click="open = false">取消</el-button>
+        <el-button type="primary" native-type="submit" :disabled="!canSave" :loading="busy"
+          >保存课次</el-button
+        >
+      </div>
+    </el-form>
+  </el-dialog>
+</template>
+
+<style scoped>
+.schedule-entry-note {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 17px;
+  padding: 11px 14px;
+  background: var(--el-fill-color-light);
+  border-radius: 9px;
+}
+.schedule-entry-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+.schedule-entry-fields .el-select,
+.schedule-entry-fields .el-input-number {
+  width: 100%;
+}
+.schedule-entry-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>

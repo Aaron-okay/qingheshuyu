@@ -1,0 +1,182 @@
+.el-message {
+  box-sizing: border-box;
+  max-width: min(510px, calc(100vw - 32px));
+  padding: 13px 16px;
+  border-inline-start: 4px solid var(--notice-accent, #4b6b94);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px #183e3022;
+}
+
+.el-message--success {
+  --notice-accent: #137c69;
+  --el-message-bg-color: #eaf8f3;
+  --el-message-border-color: #bddfd0;
+  --el-message-text-color: #165847;
+}
+
+.el-message--error {
+  --notice-accent: #c64c39;
+  --el-message-bg-color: #fff0eb;
+  --el-message-border-color: #efc6ba;
+  --el-message-text-color: #8f3125;
+}
+
+.el-message--warning {
+  --notice-accent: #ad701a;
+  --el-message-bg-color: #fff6df;
+  --el-message-border-color: #efd8a7;
+  --el-message-text-color: #744c16;
+}
+
+.el-message.el-message--info {
+  --notice-accent: #4b6b94;
+  --el-message-bg-color: #edf4fd;
+  --el-message-border-color: #cbdbee;
+  --el-message-text-color: #324c71;
+}
+
+.el-message .el-message__content {
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.el-message .el-message__icon {
+  color: var(--notice-accent, #4b6b94);
+  font-size: 19px;
+}
+
+.el-message .el-message__closeBtn {
+  color: var(--el-message-text-color);
+}
+
+:is(.grouped-side-navigation, .grouped-top-navigation, .student-nav) {
+  position: relative;
+}
+
+.motion-nav-marker {
+  position: absolute;
+  z-index: 1;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--motion-nav-accent, #287355);
+}
+
+.motion-nav-marker[data-placed='true'] {
+  opacity: 1;
+}
+
+.motion-nav-marker[data-animated='true'] {
+  transition:
+    transform 330ms cubic-bezier(0.2, 0.88, 0.25, 1.14),
+    width 280ms ease-out,
+    opacity 100ms ease-out;
+}
+
+.motion-nav-vertical {
+  top: 0;
+  left: 2px;
+  width: 3px;
+  height: 20px;
+  box-shadow: 0 0 9px #348d5e3d;
+  transform: translateY(var(--marker-shift, 0));
+}
+
+.motion-nav-horizontal {
+  bottom: 0;
+  left: 0;
+  width: var(--marker-width, 0px);
+  height: 3px;
+  transform: translateX(var(--marker-shift, 0));
+}
+
+.doodle-navigation .grouped-top-navigation {
+  --motion-nav-accent: var(--accent);
+}
+
+.doodle-navigation .grouped-top-navigation:has(.motion-nav-marker[data-placed='true']) a.active {
+  border-bottom-color: transparent;
+}
+
+:is(.grouped-side-navigation, .student-nav) a {
+  transition:
+    background-color 200ms ease,
+    color 180ms ease;
+}
+
+:is(
+  .app-shell .el-button,
+  .campus-login .campus-login-submit,
+  .student-portal .student-primary,
+  .student-portal .student-outline-button
+) {
+  transition:
+    scale 180ms cubic-bezier(0.18, 0.75, 0.24, 1.35),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+:is(
+    .app-shell .el-button,
+    .campus-login .campus-login-submit,
+    .student-portal .student-primary,
+    .student-portal .student-outline-button
+  ):enabled:active:not([aria-disabled='true']) {
+  scale: 0.975;
+  transition-duration: 85ms;
+}
+
+.assessment-tabs .el-tabs__active-bar {
+  transition:
+    transform 310ms cubic-bezier(0.2, 0.88, 0.25, 1.14),
+    width 270ms ease-out;
+}
+
+.assessment-tabs .el-tab-pane {
+  animation: workspace-panel-reveal 260ms cubic-bezier(0.18, 0.75, 0.22, 1);
+}
+
+@keyframes workspace-panel-reveal {
+  from {
+    opacity: 0.72;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 680px) {
+  .student-nav .motion-nav-vertical {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-message,
+  .motion-nav-marker[data-animated='true'],
+  :is(.grouped-side-navigation, .student-nav) a,
+  :is(
+    .app-shell .el-button,
+    .campus-login .campus-login-submit,
+    .student-portal .student-primary,
+    .student-portal .student-outline-button
+  ),
+  .assessment-tabs .el-tabs__active-bar {
+    transition: none;
+  }
+  :is(
+      .app-shell .el-button,
+      .campus-login .campus-login-submit,
+      .student-portal .student-primary,
+      .student-portal .student-outline-button
+    ):enabled:active {
+    scale: none;
+  }
+  .assessment-tabs .el-tab-pane {
+    animation: none;
+  }
+}

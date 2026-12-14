@@ -1,0 +1,14 @@
+**/node_modules/
+**/dist/
+**/target/
+**/.runtime/
+**/.env
+**/.env.*
+*.pem
+*.key
+*.log
+*.sql.gz
+*.bak
+*.dump
+.idea/
+.vscode/

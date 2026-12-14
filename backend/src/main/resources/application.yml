@@ -1,0 +1,61 @@
+server:
+  port: ${SERVER_PORT:8080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  servlet:
+    session:
+      timeout: 120m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
+spring:
+  application:
+    name: lab-manager
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:lab_manager}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=${DB_SSL:false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
+      connection-init-sql: "SET time_zone = '+00:00', sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'"
+  session:
+    jdbc:
+      initialize-schema: never
+      table-name: SPRING_SESSION
+  data:
+    redis:
+      host: ${LAB_LEADERBOARD_REDIS_HOST:127.0.0.1}
+      port: ${LAB_LEADERBOARD_REDIS_PORT:6379}
+      username: ${LAB_LEADERBOARD_REDIS_USERNAME:}
+      password: ${LAB_LEADERBOARD_REDIS_PASSWORD:}
+      database: 0
+      connect-timeout: 350ms
+      timeout: 350ms
+      repositories:
+        enabled: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    time-zone: UTC
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+app:
+  leaderboard:
+    redis-enabled: ${LAB_LEADERBOARD_REDIS_ENABLED:false}
+    redis-namespace: ${LAB_LEADERBOARD_REDIS_NAMESPACE:labmanager:leaderboard:v1}
+  bootstrap-username: ${ADMIN_USERNAME:admin}
+  bootstrap-password: ${ADMIN_PASSWORD:}
+  support-key: ${SUPPORT_KEY:}
+  backup:
+    enabled: ${BACKUP_ENABLED:true}
+    directory: ${BACKUP_DIR:.runtime/backups}
+    replica-directory: ${BACKUP_REPLICA_DIR:}
+    recipient-certificate: ${BACKUP_RECIPIENT_CERT:}
+    encryption-command: ${BACKUP_OPENSSL_COMMAND:openssl}
+    command: ${MYSQLDUMP_COMMAND:C:/Program Files/MySQL/MySQL Server 5.7/bin/mysqldump.exe}

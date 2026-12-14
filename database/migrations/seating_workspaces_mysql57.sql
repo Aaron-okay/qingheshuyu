@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS seating_workspaces (
+ owner_id BIGINT NOT NULL,
+ class_id BIGINT NOT NULL,
+ room_id BIGINT NOT NULL,
+ layout_id BIGINT NOT NULL,
+ revision BIGINT UNSIGNED NOT NULL,
+ nonce VARBINARY(12) NOT NULL,
+ payload MEDIUMBLOB NOT NULL,
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ PRIMARY KEY (owner_id,class_id,room_id,layout_id)
+) ENGINE=InnoDB;

@@ -1,0 +1,67 @@
+.seat-canvas button.layout-object.seat.modern-seat {
+  --pc: #357ad6;
+  --sub: #45698e;
+  --who: #163556;
+  display: block;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid #aacbf2;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #fff 12%, #edf6ff);
+  box-shadow:
+    0 2px 0 #c2d9f1,
+    0 3px 6px #2746640d;
+  transition:
+    box-shadow 0.13s,
+    border-color 0.13s;
+  letter-spacing: normal;
+}
+.seat-canvas .layout-object.seat.modern-seat.empty-seat {
+  --pc: #7897aa;
+  --sub: #54728a;
+  --who: #53728b;
+  border: 1.5px dashed #9db6ca;
+  background: #f5fafc;
+  box-shadow: none;
+}
+.seat-canvas .layout-object.seat.modern-seat.pinned {
+  --pc: #ab680a;
+  --sub: #86581d;
+  --who: #623c09;
+  background: #fff8e5;
+  border-color: #e2b666;
+  box-shadow: 0 2px 0 #efd494;
+}
+.seat-canvas .layout-object.seat.modern-seat.unavailable {
+  --pc: #83919f;
+  --sub: #607182;
+  --who: #556677;
+  border-color: #c6ced7;
+  background: #edf1f5;
+  box-shadow: none;
+}
+.seat-canvas .layout-object.seat.modern-seat.fault-seat {
+  --pc: #d34438;
+  --sub: #ac4837;
+  --who: #902d26;
+  border-color: #ed9389;
+  background: #fff0eb;
+  box-shadow: 0 2px 0 #f5beb8;
+}
+.seat-canvas .layout-object.seat.modern-seat:hover {
+  border-color: var(--pc);
+  box-shadow: 0 0 0 2px #4d91e035;
+}
+.seat-canvas .layout-object.seat.modern-seat.selected {
+  border-color: #1a6bd5;
+  outline: 2px solid #1a6bd5;
+  outline-offset: 1px;
+  background: #d9eeff;
+}
+.seat-canvas .layout-object.seat.modern-seat.rule-error {
+  outline: 2px solid #e3503b;
+  outline-offset: 1px;
+}
+.seat-canvas .modern-seat img {
+  display: none;
+}

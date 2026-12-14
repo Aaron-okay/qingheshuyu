@@ -1,0 +1,108 @@
+@property --card-beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 35deg;
+}
+
+.card-border-beam,
+.liquid-question-card {
+  position: relative;
+  isolation: isolate;
+  --card-beam-width: 2px;
+}
+
+.liquid-question-card {
+  --card-beam-width: 1.5px;
+  --question-light-tint: #73c9cd30;
+  --question-edge-tint: #69bad5d9;
+}
+
+.liquid-question-card::before,
+.liquid-question-card::after,
+.card-border-beam::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+}
+.liquid-question-card::before {
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 235px 165px at var(--question-light-x, 50%) var(--question-light-y, 50%),
+    var(--question-light-tint),
+    #b4cfff10 66%,
+    transparent
+  );
+}
+.liquid-question-card {
+  --card-edge-reflection: radial-gradient(
+    circle 128px at var(--question-light-x, 50%) var(--question-light-y, 50%),
+    var(--question-edge-tint),
+    transparent
+  );
+}
+.liquid-question-card::after,
+.card-border-beam::after {
+  z-index: 1;
+  padding: var(--card-beam-width);
+  background-image:
+    var(--card-edge-reflection, linear-gradient(transparent, transparent)),
+    conic-gradient(
+      from var(--card-beam-angle),
+      transparent 0deg 255deg,
+      #a5d9c648 290deg,
+      #42a484bd 320deg,
+      #f2cc65 341deg,
+      #9ce5eb 351deg,
+      transparent 360deg
+    );
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.card-border-beam:focus-within::after {
+  opacity: 0.8;
+}
+@media (hover: hover) {
+  .liquid-question-card:hover::after,
+  .card-border-beam:hover::after {
+    opacity: 1;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .liquid-question-card:hover::after,
+  .card-border-beam:hover::after {
+    animation: card-border-circuit 2.9s linear infinite;
+  }
+  .card-border-beam::after {
+    transition: opacity 160ms ease;
+  }
+}
+@keyframes card-border-circuit {
+  from {
+    --card-beam-angle: 35deg;
+  }
+  to {
+    --card-beam-angle: 395deg;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .liquid-question-card {
+    transition: transform 190ms cubic-bezier(0.2, 0.7, 0.35, 1);
+  }
+  .liquid-question-card::before,
+  .liquid-question-card::after {
+    transition: opacity 180ms ease;
+  }
+  .liquid-question-card.is-light-tracking {
+    transform: perspective(1100px) rotateX(var(--question-tilt-x, 0deg))
+      rotateY(var(--question-tilt-y, 0deg));
+  }
+  .liquid-question-card.is-light-tracking::before,
+  .liquid-question-card.is-light-tracking::after {
+    opacity: 1;
+  }
+}

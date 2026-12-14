@@ -1,0 +1,114 @@
+body[data-assessment-spotlight-mode='page'] .introjs-overlay {
+  --introjs-overlay-bg: #18392c;
+  background-color: #18392c !important;
+  pointer-events: none;
+  transition: opacity 140ms ease-out;
+}
+
+body[data-assessment-spotlight-mode='dialog'] .introjs-overlay {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.introjs-helperLayer.assessment-spotlight-focus {
+  border: 2px solid #348260;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px rgba(74, 132, 95, 0.16);
+  transition: opacity 120ms ease-out;
+}
+
+.introjs-tooltip.assessment-spotlight-tooltip {
+  --introjs-bg: #fafcf7;
+  --introjs-color: #1d392e;
+  --introjs-arrow-color: #fafcf7;
+  width: min(21rem, calc(100vw - 40px));
+  min-width: 0;
+  max-width: unset;
+  border: 1px solid #ccdfcf;
+  border-radius: 16px;
+  box-shadow: 0 14px 40px rgba(20, 61, 41, 0.18);
+}
+
+.assessment-spotlight-tooltip,
+.assessment-spotlight-tooltip * {
+  font-family: system-ui, 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+}
+
+.assessment-spotlight-tooltip .introjs-arrow {
+  filter: drop-shadow(0 1px 0 #afc5b6);
+}
+
+.assessment-spotlight-tooltip .introjs-tooltip-header {
+  padding: 1rem 1.1rem 0;
+}
+
+.assessment-spotlight-tooltip .introjs-tooltip-title {
+  width: auto;
+  padding-right: 2rem;
+  color: #1d392e;
+  font-size: 1.08rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.assessment-spotlight-tooltip .assessment-spotlight-phase {
+  margin: 0 2rem 0.3rem 0;
+  color: #31634b;
+  font-size: 0.79rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.assessment-spotlight-tooltip .introjs-tooltiptext {
+  padding: 0.55rem 1.1rem 0.9rem;
+  color: #46594f;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+.assessment-spotlight-tooltip .introjs-tooltipbuttons {
+  padding: 0 1.1rem 0.95rem;
+  border: 0;
+}
+
+.assessment-spotlight-tooltip .introjs-nextbutton {
+  color: #fff;
+  background: #285d43;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.assessment-spotlight-tooltip .introjs-nextbutton:hover {
+  color: #fff;
+  background: #1e4d37;
+}
+
+.assessment-spotlight-tooltip .introjs-skipbutton {
+  top: 0.5rem;
+  right: 0.55rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  color: #486355;
+  font-weight: 450;
+  line-height: 2rem;
+}
+
+.assessment-spotlight-tooltip .introjs-skipbutton:hover {
+  background: #e6efe6;
+}
+
+.assessment-spotlight-tooltip a:focus-visible {
+  outline: 2px solid #39785a;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-assessment-spotlight-mode]
+    :is(.introjs-overlay, .introjs-helperLayer, .introjs-tooltipReferenceLayer, .introjs-tooltip) {
+    transition: none;
+    animation: none;
+  }
+}

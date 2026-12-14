@@ -1,0 +1,238 @@
+[
+  {
+    "id": "file-copy",
+    "type": "single",
+    "prompt": "需要保留原文件，并在另一个文件夹中放入一份相同文件，应使用哪组操作？",
+    "options": [
+      {
+        "id": "copy-paste",
+        "text": "复制，再粘贴"
+      },
+      {
+        "id": "cut-paste",
+        "text": "剪切，再粘贴"
+      },
+      {
+        "id": "rename",
+        "text": "重命名原文件"
+      },
+      {
+        "id": "delete",
+        "text": "删除原文件，再新建文件夹"
+      }
+    ],
+    "correct": "copy-paste",
+    "explanation": "复制会保留原文件，粘贴会在目标位置生成一个副本；剪切后粘贴则会移动文件。"
+  },
+  {
+    "id": "private-password",
+    "type": "single",
+    "prompt": "同学请你把自己的账号密码发给他，方便帮你完成练习。你应该怎么做？",
+    "options": [
+      {
+        "id": "share",
+        "text": "把密码发给他，完成后再修改"
+      },
+      {
+        "id": "protect",
+        "text": "不分享密码，需要帮助时请老师指导"
+      },
+      {
+        "id": "group",
+        "text": "把密码发到班级群，方便大家使用"
+      },
+      {
+        "id": "desk",
+        "text": "把密码写在公共机位的桌面上"
+      }
+    ],
+    "correct": "protect",
+    "explanation": "账号密码属于个人登录凭据。遇到困难可以请老师指导操作，不需要把密码告诉他人。"
+  },
+  {
+    "id": "save-work",
+    "type": "judgment",
+    "prompt": "编辑文档时及时保存，可以减少因意外断电或程序关闭造成的内容丢失。",
+    "options": [
+      {
+        "id": "true",
+        "text": "正确"
+      },
+      {
+        "id": "false",
+        "text": "错误"
+      }
+    ],
+    "correct": "true",
+    "explanation": "及时保存能减少尚未保存内容的损失。重要文件还可以按老师要求保留备份。"
+  },
+  {
+    "id": "copy-order",
+    "type": "ordering",
+    "prompt": "将一个文件复制到目标文件夹，请把下面的操作步骤排列为正确顺序。",
+    "options": [
+      {
+        "id": "paste",
+        "text": "在目标文件夹中执行“粘贴”"
+      },
+      {
+        "id": "select",
+        "text": "选中需要复制的文件"
+      },
+      {
+        "id": "open",
+        "text": "打开目标文件夹"
+      },
+      {
+        "id": "copy",
+        "text": "执行“复制”"
+      }
+    ],
+    "correct": [
+      "select",
+      "copy",
+      "open",
+      "paste"
+    ],
+    "explanation": "先选中文件并复制，再打开目标文件夹粘贴。完成后可以检查副本是否存在。"
+  },
+  {
+    "id": "clear-name",
+    "type": "single",
+    "prompt": "下面哪个文件名最方便老师识别你的课堂作业？",
+    "options": [
+      {
+        "id": "new",
+        "text": "新建文档.docx"
+      },
+      {
+        "id": "random",
+        "text": "12345.docx"
+      },
+      {
+        "id": "meaningful",
+        "text": "七年级1班_张同学_校园介绍.docx"
+      },
+      {
+        "id": "again",
+        "text": "最终版最新修改再修改.docx"
+      }
+    ],
+    "correct": "meaningful",
+    "explanation": "清楚标明班级、姓名和作业主题，更方便识别、查找与归档。"
+  },
+  {
+    "id": "screen-lock",
+    "type": "judgment",
+    "prompt": "在公共机房使用个人账号后，离开时无需退出账号，直接关闭显示器即可。",
+    "options": [
+      {
+        "id": "true",
+        "text": "正确"
+      },
+      {
+        "id": "false",
+        "text": "错误"
+      }
+    ],
+    "correct": "false",
+    "explanation": "关闭显示器不会退出账号。应按课堂要求保存文件并退出个人账号，避免他人继续使用。"
+  },
+  {
+    "id": "search-keyword",
+    "type": "single",
+    "prompt": "要查找“如何在文档中插入图片”，下面哪个搜索词更明确？",
+    "options": [
+      {
+        "id": "computer",
+        "text": "电脑"
+      },
+      {
+        "id": "how",
+        "text": "怎么弄"
+      },
+      {
+        "id": "picture",
+        "text": "图片"
+      },
+      {
+        "id": "specific",
+        "text": "文档 插入图片 操作步骤"
+      }
+    ],
+    "correct": "specific",
+    "explanation": "把操作对象和需要完成的任务写入关键词，通常更容易找到相关说明。"
+  },
+  {
+    "id": "problem-report",
+    "type": "single",
+    "prompt": "发现机房键盘无法正常输入时，最合适的做法是？",
+    "options": [
+      {
+        "id": "report",
+        "text": "记录机位和现象，及时向老师报告"
+      },
+      {
+        "id": "force",
+        "text": "用力敲击键盘"
+      },
+      {
+        "id": "unplug",
+        "text": "随意拆开键盘检查"
+      },
+      {
+        "id": "ignore",
+        "text": "不作说明，直接拿走其他机位的设备"
+      }
+    ],
+    "correct": "report",
+    "explanation": "报告具体机位和故障现象，能帮助老师判断问题并安排处理。不要自行拆卸公共设备。"
+  },
+  {
+    "id": "submit-order",
+    "type": "ordering",
+    "prompt": "准备提交课堂文档作业时，请将下面的操作按合理顺序排列。",
+    "options": [
+      {
+        "id": "confirm",
+        "text": "确认提交成功"
+      },
+      {
+        "id": "save",
+        "text": "保存已完成的文档"
+      },
+      {
+        "id": "upload",
+        "text": "选择正确文件并提交"
+      },
+      {
+        "id": "check",
+        "text": "检查文件名称、内容和保存位置"
+      }
+    ],
+    "correct": [
+      "save",
+      "check",
+      "upload",
+      "confirm"
+    ],
+    "explanation": "先保存，再检查要提交的文件，提交后确认结果，能减少错传或漏传。"
+  },
+  {
+    "id": "backup",
+    "type": "judgment",
+    "prompt": "重要作业只保存在公共机房电脑的桌面上，不需要再保留其他副本。",
+    "options": [
+      {
+        "id": "true",
+        "text": "正确"
+      },
+      {
+        "id": "false",
+        "text": "错误"
+      }
+    ],
+    "correct": "false",
+    "explanation": "公共电脑可能定期清理或还原。应按老师要求提交作业，并在合适的位置保留必要副本。"
+  }
+]
