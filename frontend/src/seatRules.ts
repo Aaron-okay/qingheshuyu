@@ -29,7 +29,7 @@ export function buildRules(items: LayoutItem[], rules: Rule[], students: string[
   const related = new Map(
     students.map((id) => [id, rules.filter((r) => r.a === id || r.b === id)]),
   );
-  function solve(ids: string[], pins: string[], before: Pair[], fillOnly: boolean) {
+  function solve(ids: string[], pins: string[], before: Pair[], fillOnly: boolean, rotate = false) {
     const used = new Map(before.filter((p) => fillOnly || pins.includes(p[1])));
     const taken = new Set([...pins, ...used.values()]);
     const remaining = students.filter((s) => !used.has(s));
@@ -47,9 +47,11 @@ export function buildRules(items: LayoutItem[], rules: Rule[], students: string[
       if (n === constrained.length) return true;
       const s = constrained[n],
         prev = prior.get(s);
-      for (const id of prev && available.includes(prev)
-        ? [prev, ...available.filter((k) => k !== prev)]
-        : available) {
+      for (const id of rotate
+        ? available.filter((k) => k !== prev).concat(prev && available.includes(prev) ? [prev] : [])
+        : prev && available.includes(prev)
+          ? [prev, ...available.filter((k) => k !== prev)]
+          : available) {
         if (taken.has(id)) continue;
         if (++tries > 40000) return false;
         used.set(s, id);
@@ -68,13 +70,29 @@ export function buildRules(items: LayoutItem[], rules: Rule[], students: string[
         : '规则无法同时满足，请检查相邻关系、指定区域及锁定机位。';
     for (const s of plain) {
       const old = prior.get(s);
-      if (old && available.includes(old) && !taken.has(old)) {
+      if (!rotate && old && available.includes(old) && !taken.has(old)) {
         taken.add(old);
         used.set(s, old);
       }
     }
     const free = available.filter((id) => !taken.has(id));
-    for (const s of plain) if (!used.has(s)) used.set(s, free.shift()!);
+    for (const s of plain) {
+      if (used.has(s)) continue;
+      if (rotate && free[0] === prior.get(s)) {
+        if (free.length > 1) free.push(free.shift()!);
+        else {
+          const other = plain.find(
+            (q) => used.has(q) && prior.get(q) !== free[0] && used.get(q) !== prior.get(s),
+          );
+          if (other) {
+            const old = used.get(other)!;
+            used.set(other, free.shift()!);
+            free.push(old);
+          }
+        }
+      }
+      used.set(s, free.shift()!);
+    }
     return Array.from(used.entries());
   }
   return {

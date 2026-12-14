@@ -87,7 +87,7 @@ export async function request<Result>(
   path: string,
   method = 'GET',
   body?: unknown,
-  options?: { keepalive?: boolean; loginTrace?: string },
+  options?: { signal?: AbortSignal; keepalive?: boolean; loginTrace?: string },
 ): Promise<Result> {
   const version = sessionVersion;
   requireCurrentSession(path, version);
@@ -100,6 +100,7 @@ export async function request<Result>(
   const response = await fetch('/api' + path, {
     method,
     keepalive: options?.keepalive,
+    signal: options?.signal,
     credentials: 'same-origin',
     cache: 'no-store',
     headers,
@@ -114,7 +115,15 @@ export async function request<Result>(
     sessionExpired = false;
     authenticated = true;
   } else if (path === '/auth/me') authenticated = true;
-  else if (path === '/auth/logout' || path === '/auth/password') resetSessionState();
+  else if (path === '/auth/logout' || path === '/auth/password') {
+    resetSessionState();
+    try {
+      for (const key of Object.keys(sessionStorage))
+        if (key.startsWith('qh:exam:')) sessionStorage.removeItem(key);
+    } catch {
+      /* browser storage is disabled */
+    }
+  }
   return result;
 }
 export async function runAction(action: () => Promise<unknown>, successMessage?: string) {

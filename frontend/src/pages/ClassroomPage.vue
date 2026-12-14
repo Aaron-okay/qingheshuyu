@@ -119,18 +119,117 @@ const projectionBusy = ref(false);
 const projectionLink = ref('');
 const latestRoundId = computed(() => detail.value?.draws[0]?.round_id);
 let projectionRequest = 0;
+type Person = {
+  id: string;
+  seat_id: string;
+  revision: number;
+  raised_at: string | null;
+  wait_seconds: number;
+  helping: number;
+  done: number;
+  age: number | null;
+  exam: string | null;
+  saved_age: number | null;
+};
+type Live = { people: Person[]; faults: { item_key: string; device_code: string }[] };
+const live = ref<Live>(),
+  syncFailed = ref(false),
+  acting = ref(false),
+  lastSync = ref(''),
+  view = ref('课堂');
+const swapA = ref(''),
+  swapB = ref('');
+const byId = computed(() => new Map(live.value?.people.map((p) => [p.id, p])));
+const students = computed(() => detail.value?.students || []);
+const currentSeats = computed(() =>
+  students.value.map((p) => ({
+    ...p,
+    seat:
+      students.value.find((q) => q.id === (byId.value.get(p.id)?.seat_id ?? p.id))?.seat ?? null,
+  })),
+);
+const queue = computed(() =>
+  (live.value?.people || [])
+    .filter((p) => p.raised_at)
+    .sort((a, b) => b.wait_seconds - a.wait_seconds),
+);
+const present = (p: Person) => p.age != null && p.age < 45;
+const station = (id: string) => {
+  const p = currentSeats.value.find((s) => s.id === id);
+  return [p?.seat?.seat_label, p?.name].filter(Boolean).join(' · ');
+};
+let generation = 0,
+  loadingLive = false;
+async function refreshLive() {
+  loadingLive = true;
+  const seq = ++generation;
+  try {
+    const result = await request<Live>('/lessons/' + lessonId.value + '/live', 'GET', undefined, {
+      signal: AbortSignal.timeout(6500),
+    });
+    if (seq !== generation) return;
+    live.value = result;
+    syncFailed.value = false;
+    lastSync.value = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  } catch {
+    if (seq === generation) syncFailed.value = true;
+  } finally {
+    if (seq === generation) loadingLive = false;
+  }
+}
+watch(
+  [canProject, lessonId],
+  ([enabled], _, cleanup) => {
+    generation++;
+    live.value = undefined;
+    lastSync.value = '';
+    syncFailed.value = false;
+    swapA.value = swapB.value = '';
+    if (!enabled) return;
+    void refreshLive();
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !acting.value && !loadingLive) void refreshLive();
+    }, 4000);
+    cleanup(() => {
+      generation++;
+      clearInterval(timer);
+    });
+  },
+  { immediate: true },
+);
+async function interact(action: string, p?: Person) {
+  if (acting.value || !live.value) return;
+  const id = lessonId.value;
+  acting.value = true;
+  try {
+    await request(
+      '/lessons/' + id + '/live' + (p ? '' : '/swap'),
+      'PUT',
+      p
+        ? { id: p.id, revision: p.revision, action }
+        : {
+            first: swapA.value,
+            second: swapB.value,
+            firstSeat: byId.value.get(swapA.value)?.seat_id,
+            secondSeat: byId.value.get(swapB.value)?.seat_id,
+          },
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!p) {
+      swapA.value = swapB.value = '';
+      ElMessage.success('已临时换座，仅对本节课生效');
+    }
+  } catch (e) {
+    ElMessage.warning(e instanceof Error ? e.message : '状态未确认，请核对');
+  } finally {
+    acting.value = false;
+    if (id === lessonId.value && canProject.value) void refreshLive();
+  }
+}
 const selectedNames = computed(() =>
-  detail.value?.layoutState?.layout
-    ? Object.fromEntries(
-        detail.value.layoutState.items.map((item) => [
-          item.id!,
-          detail.value!.students.find((student) => student.seat?.seat_label === item.label)?.name ||
-            '',
-        ]),
-      )
-    : Object.fromEntries(
-        (detail.value?.students || []).map((student) => [student.id, student.name]),
-      ),
+  Object.fromEntries(
+    canvasItems.value.map((item) => [seatKey(item), participantForItem(item)?.name || '']),
+  ),
 );
 const items = computed<LayoutItem[]>(() => {
   const students = detail.value?.students || [];
@@ -193,11 +292,60 @@ function seatKey(item: LayoutItem) {
 }
 function participantForItem(item: LayoutItem) {
   if (item.kind !== 'seat') return undefined;
-  return detail.value?.students.find((student) =>
+  return currentSeats.value.find((student) =>
     detail.value?.layoutState?.layout
       ? student.seat?.seat_label === item.label
       : student.id === item.id,
   );
+}
+const signals = computed(() => {
+  const result: Record<string, { label: string; tone: string }> = {};
+  if (!live.value || view.value === '座位') return result;
+  for (const item of canvasItems.value) {
+    if (item.kind !== 'seat') continue;
+    const id = seatKey(item);
+    const p = byId.value.get(participantForItem(item)?.id || '');
+    const fault = live.value.faults.some(
+      (d) =>
+        d.item_key === (item.item_key || item.itemKey) ||
+        d.device_code === (item.device_code || item.deviceCode),
+    );
+    if (view.value === '设备') {
+      result[id] = fault
+        ? { label: '故障', tone: 'warn' }
+        : !item.usable
+          ? { label: '停用', tone: '' }
+          : { label: '可用', tone: 'good' };
+      continue;
+    }
+    if (!p) continue;
+    if (view.value === '考试') {
+      const tip = p.saved_age === null ? '未存' : Math.max(0, p.saved_age) + '秒前存';
+      result[id] =
+        p.exam === 'submitted'
+          ? { label: '已交卷', tone: 'good' }
+          : p.exam === 'in_progress'
+            ? { label: present(p) ? tip : '检查连接', tone: present(p) ? 'busy' : 'warn' }
+            : { label: '未开始', tone: '' };
+    } else
+      result[id] = p.raised_at
+        ? { label: p.helping ? '协助中' : '举手', tone: p.helping ? 'busy' : 'warn' }
+        : p.done
+          ? { label: '已完成', tone: 'good' }
+          : present(p)
+            ? { label: '在线', tone: 'busy' }
+            : { label: p.age == null ? '未连接' : '待确认', tone: '' };
+  }
+  return result;
+});
+function locate(id: string) {
+  const item = canvasItems.value.find((i) => participantForItem(i)?.id === id);
+  if (!item) return;
+  highlightedSeat.value = seatKey(item);
+  const element = Array.from(
+    classroomCanvas.value?.querySelectorAll<HTMLElement>('[data-seat-key]') || [],
+  ).find((node) => node.dataset.seatKey === highlightedSeat.value);
+  element?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 const markedResultsBySeat = computed(() => {
   const results: Record<string, DrawResult> = {};
@@ -648,6 +796,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', leave));
       ref="theater"
       :items="canvasItems"
       :names="selectedNames"
+      :signals="signals"
       :view-key="'lesson:' + detail.lesson.id"
       :title="detail.lesson.class_name + ' · ' + detail.lesson.course_name"
     />
@@ -722,7 +871,80 @@ onBeforeUnmount(() => window.removeEventListener('keydown', leave));
         >
           {{ projection.publishedRoundId === latestRoundId ? '隐藏抽答名单' : '展示本轮抽答' }}
         </el-button>
+        <section v-if="canProject" class="live-panel" aria-label="实时机房教学地图">
+          <div class="live-row">
+            <strong>实时教学地图</strong>
+            <button
+              v-for="tab in ['座位', '课堂', '考试', '设备']"
+              :key="tab"
+              :aria-pressed="view === tab"
+              @click="view = tab"
+            >
+              {{ tab }}
+            </button>
+            <button @click="refreshLive">
+              {{ syncFailed ? '连接中断 · 重试' : lastSync || '连接中' }}
+            </button>
+          </div>
+          <template v-if="live">
+            <p v-if="syncFailed" role="alert">当前为上次快照，恢复连接后自动刷新。</p>
+            <p v-else-if="view === '考试'">
+              本节相关考试 · 已交 {{ live.people.filter((p) => p.exam === 'submitted').length }} ·
+              作答中 {{ live.people.filter((p) => p.exam === 'in_progress').length }} ·
+              最近保存时间仅供排查
+            </p>
+            <p v-else-if="view === '设备'">
+              故障登记 {{ live.faults.length }} 台 · 根据机房维护记录显示，并非硬件探测
+            </p>
+            <p v-else>
+              近 45 秒在线 {{ live.people.filter(present).length }} / {{ live.people.length }} ·
+              任务完成 {{ live.people.filter((p) => p.done).length }} · 举手 {{ queue.length }}
+            </p>
+            <div class="live-list" aria-label="按等待时间排序的求助">
+              <div v-for="p in queue" :key="p.id" class="live-row">
+                <button @click="locate(p.id)">{{ station(p.id) }}</button>
+                <span
+                  >{{ p.helping ? '协助中' : '等待' }} · {{ Math.max(0, p.wait_seconds) }} 秒</span
+                >
+                <button
+                  v-if="!p.helping"
+                  :disabled="acting || syncFailed"
+                  @click="interact('accept', p)"
+                >
+                  接单
+                </button>
+                <button :disabled="acting || syncFailed" @click="interact('resolve', p)">
+                  已解决
+                </button>
+              </div>
+            </div>
+            <details v-if="detail.lesson.plan_id">
+              <summary>临时换座 · 同步到本节投屏，不改排座方案</summary>
+              <div class="live-row">
+                <select v-model="swapA" aria-label="选择第一位学生">
+                  <option value="">选择学生</option>
+                  <option v-for="p in currentSeats.filter((s) => s.seat)" :key="p.id" :value="p.id">
+                    {{ station(p.id) }}
+                  </option>
+                </select>
+                <select v-model="swapB" aria-label="选择第二位学生">
+                  <option value="">交换对象</option>
+                  <option v-for="p in currentSeats.filter((s) => s.seat)" :key="p.id" :value="p.id">
+                    {{ station(p.id) }}
+                  </option>
+                </select>
+                <button
+                  :disabled="acting || syncFailed || !swapA || !swapB || swapA === swapB"
+                  @click="interact('swap')"
+                >
+                  确认交换
+                </button>
+              </div>
+            </details>
+          </template>
+        </section>
         <SeatCanvas
+          :signals="signals"
           v-if="detail.students.length"
           :width="canvasWidth"
           :height="canvasHeight"
@@ -1292,5 +1514,77 @@ onBeforeUnmount(() => window.removeEventListener('keydown', leave));
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+</style>
+
+<style scoped>
+.live-panel {
+  background: color-mix(in srgb, var(--el-color-primary) 7%, white);
+  color: #284557;
+  padding: 12px 16px;
+  margin: 10px 0 18px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  min-width: 0;
+}
+.live-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.live-row strong,
+.live-list span {
+  margin-right: auto;
+}
+.live-row button,
+.live-row select {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #d2e2e5;
+  border-radius: 10px;
+  padding: 4px 11px;
+}
+.live-row button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.live-row button[aria-pressed='true'],
+.live-row button:hover:not(:disabled) {
+  background: #195f67;
+  color: white;
+}
+.live-panel p {
+  margin: 8px 0;
+}
+.live-panel summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.live-list {
+  max-height: 160px;
+  overflow: auto;
+}
+.live-list .live-row {
+  background: #fff3da;
+  padding: 6px 10px;
+  border-radius: 12px;
+  margin-bottom: 6px;
+  color: #743c09;
+}
+.live-panel details .live-row {
+  margin-top: 8px;
+}
+@media (max-width: 1366px) {
+  .classroom-columns:has(.live-panel) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .live-row button {
+    padding: 4px 8px;
+  }
 }
 </style>

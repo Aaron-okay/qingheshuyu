@@ -156,7 +156,7 @@ class ScoreRoomController {
     return reply(new Device(token));
   }
   private BusinessException missing(){return new BusinessException(HttpStatus.NOT_FOUND,"投屏已结束");}
-  @GetMapping("/api/display/room")
+  // PairedRoomController dispatches both kinds of display token.
   @Transactional(readOnly=true,isolation=Isolation.READ_COMMITTED)
   public ResponseEntity<Screen> read(@RequestHeader(value="X-Projection-Token",required=false) String token){
     if(!valid(token))throw missing();

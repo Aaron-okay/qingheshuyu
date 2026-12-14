@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue';
-import { request, SessionExpiredError } from '../api';
+import { ApiError, request, SessionExpiredError } from '../api';
 import {
   responseIsValid,
   type AnswerMode,
@@ -222,23 +222,200 @@ export function useAnswerPreview(
     pageLeaving = false;
     reportQuestionTime();
   }
+  // Exam drafts are isolated to the current tab and attempt. Never persist question text.
+  type Draft = { base: AnswerChange; next: AnswerChange };
+  const drafts = new Map<string, Draft>();
+  const conflict = ref('');
+  const memoryOnly = ref(false);
+  const pendingCount = ref(0);
+  const recovering = ref(false);
+  const exam = computed(
+    () => ready.value && currentMode.value === 'exam' && !submitted.value && !closedByTeacher.value,
+  );
+  let storageKey = '',
+    server: AnswerSession | undefined,
+    stopped = false,
+    retryAt = 0;
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  let drain: Promise<void> | undefined;
+  const stateOf = (snap: AnswerSession, id: string): AnswerChange => ({
+    questionId: id,
+    response: snap.responses[id],
+    marked: snap.markedIds.includes(id),
+    excludedOptionIds: snap.excludedOptions[id] ?? [],
+  });
+  function persist() {
+    pendingCount.value = drafts.size;
+    if (!storageKey) return;
+    try {
+      if (drafts.size) sessionStorage.setItem(storageKey, JSON.stringify([...drafts.values()]));
+      else sessionStorage.removeItem(storageKey);
+      memoryOnly.value = false;
+    } catch {
+      memoryOnly.value = true;
+    }
+  }
+  function overlay() {
+    if (!server) return;
+    const view = {
+      ...server,
+      responses: { ...server.responses },
+      excludedOptions: { ...server.excludedOptions },
+      markedIds: [...server.markedIds],
+    };
+    conflict.value = '';
+    for (const [id, { base, next }] of drafts) {
+      if (!matchesSavedChange(server, base) && !conflict.value) conflict.value = id;
+      if (next.response === undefined) delete view.responses[id];
+      else view.responses[id] = next.response;
+      view.excludedOptions[id] = next.excludedOptionIds;
+      view.markedIds = view.markedIds.filter((k) => k !== id).concat(next.marked ? [id] : []);
+    }
+    session.value = view;
+    persist();
+  }
+  function reconcile(snapshot: AnswerSession) {
+    const key = 'qh:exam:' + snapshot.id + ':' + snapshot.startedAt;
+    if (storageKey !== key) {
+      drafts.clear();
+      storageKey = key;
+      try {
+        for (const d of JSON.parse(sessionStorage.getItem(key) || '[]') as Draft[]) {
+          const q = snapshot.questions.find((q) => q.id === d.next.questionId);
+          if (
+            q &&
+            d.base.questionId === q.id &&
+            Array.isArray(d.base.excludedOptionIds) &&
+            Array.isArray(d.next.excludedOptionIds) &&
+            (d.next.response === undefined || responseIsValid(q, d.next.response))
+          )
+            drafts.set(q.id, d);
+        }
+      } catch {
+        memoryOnly.value = true;
+      }
+    }
+    server = snapshot;
+    if (snapshot.submittedAt != null || snapshot.closedByTeacher) {
+      drafts.clear();
+      recovering.value = false;
+    }
+    for (const [id, d] of drafts) if (matchesSavedChange(snapshot, d.next)) drafts.delete(id);
+    overlay();
+  }
+  function resolveConflict(local: boolean) {
+    const id = conflict.value,
+      d = drafts.get(id);
+    if (!server || !d) return;
+    if (local) d.base = stateOf(server, id);
+    else drafts.delete(id);
+    overlay();
+    void syncExam();
+  }
+  function syncExam() {
+    if (drain) return drain;
+    if (!exam.value || !navigator.onLine || busy.value || stopped || remainingSeconds.value === 0)
+      return;
+    drain = (async () => {
+      try {
+        if (recovering.value || saveError.value) {
+          apply(
+            await request<AnswerSession>(attemptsPath + '/' + session.value.id, 'GET', undefined, {
+              signal: AbortSignal.timeout(10000),
+            }),
+          );
+          recovering.value = false;
+          saveError.value = '';
+        }
+        while (
+          server &&
+          drafts.size &&
+          !conflict.value &&
+          exam.value &&
+          remainingSeconds.value > 0 &&
+          !stopped &&
+          navigator.onLine
+        ) {
+          const entry = drafts.values().next().value!;
+          const sent = entry.next,
+            id = sent.questionId;
+          savingAnswer.value = true;
+          const snap = await request<AnswerSession>(
+            attemptsPath + '/' + server.id + '/answers/' + id,
+            'PUT',
+            {
+              revision: server.revision,
+              response: sent.response ?? null,
+              marked: sent.marked,
+              excludedOptionIds: sent.excludedOptionIds,
+            },
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (matchesSavedChange(snap, sent)) entry.base = sent;
+          else if (snap.submittedAt == null && !snap.closedByTeacher)
+            throw new ApiError('答案未确认', 400);
+          apply(snap);
+        }
+      } catch (error) {
+        if (error instanceof SessionExpiredError) {
+          stopped = true;
+          return;
+        }
+        recovering.value = true;
+        retryAt = Date.now() + 5000;
+        if (error instanceof ApiError && error.status === 400) {
+          saveError.value = error.message;
+          retryAt = Infinity;
+        }
+      } finally {
+        savingAnswer.value = false;
+      }
+    })().finally(() => {
+      drain = undefined;
+    });
+    return drain;
+  }
+  function queue(change: AnswerChange) {
+    if (!server || stopped || conflict.value || remainingSeconds.value === 0) return;
+    const id = change.questionId,
+      d = drafts.get(id);
+    if (d) d.next = change;
+    else drafts.set(id, { base: stateOf(server, id), next: change });
+    overlay();
+    clearTimeout(debounce);
+    debounce = setTimeout(() => void syncExam(), 300);
+  }
+  function reconnect() {
+    if (exam.value) {
+      recovering.value = true;
+      void syncExam();
+    } else if (!ready.value && saveError.value) void reload();
+  }
   function apply(snapshot: AnswerSession) {
     serverOffset = snapshot.serverNow - Date.now();
     now.value = snapshot.serverNow;
     if (snapshot.id !== session.value.id || !snapshot.questionTiming) questionTiming.value = null;
     if (snapshot.questionTiming) applyTiming(snapshot.questionTiming);
     session.value = { ...snapshot, excludedOptions: snapshot.excludedOptions ?? {} };
+    if (snapshot.mode === 'exam') reconcile(session.value);
     ready.value = true;
     reportQuestionTime();
   }
   async function reload() {
-    if (busy.value) return;
+    if (busy.value || drain) return;
+    retryAt = 0;
+    if (exam.value && drafts.size && remainingSeconds.value > 0) {
+      reconnect();
+      return;
+    }
     busy.value = true;
     saveError.value = '';
     try {
       apply(
         session.value.id
-          ? await request<AnswerSession>(`${attemptsPath}/${session.value.id}`)
+          ? await request<AnswerSession>(`${attemptsPath}/${session.value.id}`, 'GET', undefined, {
+              signal: AbortSignal.timeout(10000),
+            })
           : freeAttempt
             ? await request<AnswerSession>(`/student-assessment/smart-practice/${freeAttempt}`)
             : studentAttempt
@@ -247,6 +424,8 @@ export function useAnswerPreview(
                 ? await request<AnswerSession>(
                     `/student-assessment/publications/${studentPublication}/open`,
                     'POST',
+                    undefined,
+                    { signal: AbortSignal.timeout(15000) },
                   )
                 : await request<AnswerSession>('/answer-workspace/attempts', 'POST', {
                     mode: mode.value,
@@ -259,6 +438,11 @@ export function useAnswerPreview(
       pendingAnswer.value = null;
     } catch (error) {
       if (error instanceof SessionExpiredError) return;
+      if (exam.value && (!(error instanceof ApiError) || error.status >= 500)) {
+        recovering.value = true;
+        retryAt = Date.now() + 4000;
+        return;
+      }
       saveError.value = pendingAnswer.value
         ? '仍未能核对这次改动。请在恢复连接后重新读取。'
         : error instanceof Error
@@ -284,6 +468,7 @@ export function useAnswerPreview(
     try {
       apply(
         await request<AnswerSession>(path, method, body, {
+          signal: AbortSignal.timeout(15000),
           keepalive:
             currentMode.value === 'exam' &&
             savingAnswer.value &&
@@ -303,6 +488,10 @@ export function useAnswerPreview(
       if (submitted.value || closedByTeacher.value) unsavedQuestionIds.value.clear();
     } catch (error) {
       if (error instanceof SessionExpiredError) return;
+      if (exam.value && !change) {
+        recovering.value = true;
+        retryAt = Date.now() + 3000;
+      }
       saveError.value = change
         ? '无法确认这次改动是否已保存，请重新读取后继续。'
         : `${error instanceof Error ? error.message : '连接中断'}。请重新读取答卷后继续。`;
@@ -320,6 +509,7 @@ export function useAnswerPreview(
     if (submitted.value || closedByTeacher.value || paused.value) return;
     const question = questions.value.find((question) => question.id === id);
     if (!question || (response !== undefined && !responseIsValid(question, response))) return;
+    if (exam.value) return queue({ questionId: id, response, marked, excludedOptionIds });
     return mutate(
       `${attemptsPath}/${session.value.id}/answers/${id}`,
       'PUT',
@@ -343,6 +533,13 @@ export function useAnswerPreview(
   }
   function answer(id: string, response: QuestionResponse | undefined) {
     const question = questions.value.find((item) => item.id === id);
+    if (exam.value && question?.python && Array.isArray(response)) {
+      return saveQuestion(
+        id,
+        response.some((v) => v.trim()) ? response : undefined,
+        session.value.markedIds.includes(id),
+      );
+    }
     if (question?.python && Array.isArray(response) && responseIsValid(question, response)) {
       if (!submitted.value && !paused.value && !closedByTeacher.value) {
         if (response.some((blank) => blank.trim())) pythonWhitespace.value.delete(id);
@@ -414,6 +611,18 @@ export function useAnswerPreview(
       return action(paused.value ? 'resume' : 'pause');
   }
   async function submit() {
+    if (exam.value) {
+      await syncExam();
+      if (
+        !exam.value ||
+        drafts.size ||
+        !navigator.onLine ||
+        recovering.value ||
+        busy.value ||
+        remainingSeconds.value === 0
+      )
+        return;
+    }
     await flushPythonAnswers();
     if (!pythonDrafts.value.size) return action('submit');
   }
@@ -447,6 +656,7 @@ export function useAnswerPreview(
   let lastPoll = 0;
   onMounted(() => {
     void reload();
+    window.addEventListener('online', reconnect);
     window.addEventListener('focus', reportQuestionTime);
     window.addEventListener('blur', reportQuestionTime);
     document.addEventListener('visibilitychange', reportQuestionTime);
@@ -455,6 +665,14 @@ export function useAnswerPreview(
     timer = setInterval(() => {
       now.value = Date.now() + serverOffset;
       reportQuestionTime();
+      if (
+        exam.value &&
+        navigator.onLine &&
+        !drain &&
+        Date.now() >= retryAt &&
+        (recovering.value || (drafts.size && !conflict.value))
+      )
+        void syncExam();
       if (pythonDrafts.value.size && navigator.onLine && !pythonTimer && !pythonDrain)
         void flushPythonAnswers();
       if (
@@ -465,7 +683,10 @@ export function useAnswerPreview(
           (session.value.reviewAvailable === false &&
             (!session.value.reviewNever || !session.value.scoreAvailable))) &&
         !busy.value &&
-        !saveError.value &&
+        (!saveError.value || (exam.value && remainingSeconds.value === 0)) &&
+        !drain &&
+        (navigator.onLine || !exam.value) &&
+        (!drafts.size || remainingSeconds.value === 0) &&
         Date.now() - lastPoll >=
           (!submitted.value &&
           (currentMode.value === 'exam' || session.value.timed) &&
@@ -479,6 +700,9 @@ export function useAnswerPreview(
     }, 1000);
   });
   onUnmounted(() => {
+    stopped = true;
+    clearTimeout(debounce);
+    window.removeEventListener('online', reconnect);
     if (timer) clearInterval(timer);
     clearTimeout(pythonTimer);
     window.removeEventListener('focus', reportQuestionTime);
@@ -490,6 +714,12 @@ export function useAnswerPreview(
   });
   return {
     currentMode,
+    exam,
+    pendingCount,
+    recovering,
+    memoryOnly,
+    conflict,
+    resolveConflict,
     session,
     questions,
     ready,

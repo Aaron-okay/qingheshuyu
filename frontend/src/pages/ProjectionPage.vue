@@ -7,6 +7,18 @@ import type { ProjectionData } from '../projectionTypes';
 import ProjectionSeatMap from '../components/ProjectionSeatMap.vue';
 
 const route = useRoute();
+const focus = ref(false),
+  left = ref(0);
+let until = 0;
+function countdown(seconds: number) {
+  until = Date.now() + seconds * 1000;
+  left.value = seconds;
+}
+const clock = window.setInterval(
+  () => (left.value = Math.max(0, Math.ceil((until - Date.now()) / 1000))),
+  500,
+);
+onBeforeUnmount(() => clearInterval(clock));
 const data = ref<ProjectionData>();
 const error = ref('');
 
@@ -102,6 +114,16 @@ onBeforeUnmount(() => {
         />
         <span>课堂投屏</span>
       </div>
+      <div class="projection-tools" v-if="data">
+        <button v-if="data.selected.length" @click="focus = !focus">
+          {{ focus ? '返回座位' : '聚焦抽答' }}
+        </button>
+        <button v-if="!left" @click="countdown(60)">思考 1 分钟</button>
+        <button v-if="!left" @click="countdown(180)">讨论 3 分钟</button>
+        <button v-else @click="countdown(0)">
+          剩余 {{ Math.floor(left / 60) }}:{{ String(left % 60).padStart(2, '0') }} · 结束
+        </button>
+      </div>
       <el-button :icon="Maximize" @click="fullscreen">全屏</el-button>
     </header>
     <section v-if="error" class="empty-state public-projection-empty" role="status">
@@ -115,9 +137,14 @@ onBeforeUnmount(() => {
       </div>
       <div
         class="public-projection-content"
+        :style="focus && data.selected.length ? { gridTemplateColumns: '1fr' } : {}"
         :class="{ 'public-projection-with-draw': data.selected.length }"
       >
-        <section class="projection-seat-panel" aria-label="课堂座位">
+        <section
+          v-show="!focus || !data.selected.length"
+          class="projection-seat-panel"
+          aria-label="课堂座位"
+        >
           <ProjectionSeatMap
             v-if="data.seats.length"
             :width="data.width"
@@ -126,7 +153,12 @@ onBeforeUnmount(() => {
           />
           <p v-else class="empty-state">本节暂无可展示的座位。</p>
         </section>
-        <aside v-if="data.selected.length" class="public-draw-panel" aria-label="本轮抽答">
+        <aside
+          :class="{ spotlight: focus }"
+          v-if="data.selected.length"
+          class="public-draw-panel"
+          aria-label="本轮抽答"
+        >
           <h2>本轮抽答</h2>
           <ol>
             <li v-for="(student, index) in data.selected" :key="index">
@@ -197,5 +229,43 @@ onBeforeUnmount(() => {
   margin-left: 8px;
   color: #52685c;
   font-size: 0.8em;
+}
+</style>
+
+<style scoped>
+.projection-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.projection-tools button {
+  font: inherit;
+  font-weight: 600;
+  color: #185957;
+  background: #e3f5f1;
+  border: 0;
+  border-radius: 24px;
+  padding: 8px 18px;
+  cursor: pointer;
+}
+.public-draw-panel.spotlight {
+  width: 100%;
+  overflow: auto;
+  text-align: center;
+}
+.public-draw-panel.spotlight ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 22px;
+}
+.public-draw-panel.spotlight li strong {
+  font-size: clamp(32px, 5vw, 88px);
+}
+@media (max-width: 820px) {
+  .projection-tools button {
+    font-size: 13px;
+    padding: 6px;
+  }
 }
 </style>

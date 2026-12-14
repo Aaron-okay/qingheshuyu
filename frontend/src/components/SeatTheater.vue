@@ -19,6 +19,7 @@ import '../seatTiles.css';
 const props = defineProps<{
   items: LayoutItem[];
   names: Record<string, string>;
+  signals?: Record<string, { label: string; tone: string }>;
   numbers?: Record<string, string>;
   pins?: string[];
   title: string;
@@ -387,6 +388,12 @@ defineExpose({ open, shown });
             :pin="!!pins?.includes(id(p.i))"
           />
           <b v-else>{{ p.i.label }}</b>
+          <span
+            v-if="signals?.[id(p.i)] && p.w * z > 60"
+            class="theater-status"
+            :class="signals[id(p.i)].tone"
+            >{{ signals[id(p.i)].label }}</span
+          >
         </div>
       </div>
       <footer :class="{ quiet }">
@@ -616,5 +623,31 @@ defineExpose({ open, shown });
   .qh-theater strong svg {
     display: none;
   }
+}
+</style>
+
+<style scoped>
+.qh-map-item .theater-status {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  z-index: 5;
+  border: 1px solid white;
+  border-radius: 16px;
+  font-size: clamp(11px, 1vw, 17px);
+  padding: 2px 7px;
+  font-weight: 600;
+  color: white !important;
+  background: #546577;
+  pointer-events: none;
+}
+.qh-map-item .theater-status.warn {
+  background: #ae4314;
+}
+.qh-map-item .theater-status.busy {
+  background: #3959ad;
+}
+.qh-map-item .theater-status.good {
+  background: #087660;
 }
 </style>

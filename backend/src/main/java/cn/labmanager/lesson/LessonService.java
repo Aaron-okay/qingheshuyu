@@ -153,7 +153,7 @@ public class LessonService {
                 layout,
                 "items",
                 database.list(
-                        "SELECT id,kind,label,device_code,x,y,width,height,rotation,usable FROM"
+                        "SELECT id,item_key,kind,label,device_code,x,y,width,height,rotation,usable FROM"
                                 + " layout_items WHERE layout_version_id=? ORDER BY y,x,id",
                         layout.get("id")));
     }

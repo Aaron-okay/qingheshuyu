@@ -150,9 +150,11 @@ public class DisplayController {
             // Only the seat label is used from the snapshot. Neither the JSON nor staff DTO is returned.
             for (var row : database.list(
                     "SELECT item.label,item.device_code,item.x,item.y,item.width,item.height,item.rotation,"
-                            + " s.display_name_snapshot AS name FROM layout_items item"
+                            + " COALESCE(moved.display_name_snapshot,s.display_name_snapshot) AS name FROM layout_items item"
                             + " LEFT JOIN lesson_students s ON s.lesson_id=? AND"
                             + " JSON_UNQUOTE(JSON_EXTRACT(s.seat_snapshot,'$.seat_label'))=item.label"
+                            + " LEFT JOIN lesson_live_signals signal_row ON signal_row.seat_of=s.id"
+                            + " LEFT JOIN lesson_students moved ON moved.id=signal_row.participant_id AND moved.lesson_id=s.lesson_id"
                             + " WHERE item.layout_version_id=? AND item.kind='seat' ORDER BY item.y,item.x,item.id",
                     lessonId, size.get("id"))) {
                 seats.add(new Seat(Objects.toString(row.get("label")), Objects.toString(row.get("device_code"), null),
@@ -162,8 +164,10 @@ public class DisplayController {
         }
         var selected = credential.get("round_id") == null ? List.<Selected>of() : database.list(
                         "SELECT s.display_name_snapshot AS name,"
-                                + " JSON_UNQUOTE(JSON_EXTRACT(s.seat_snapshot,'$.seat_label')) AS seat_label"
+                                + " JSON_UNQUOTE(JSON_EXTRACT(COALESCE(target.seat_snapshot,s.seat_snapshot),'$.seat_label')) AS seat_label"
                                 + " FROM draw_results r JOIN lesson_students s ON s.id=r.lesson_student_id"
+                                + " LEFT JOIN lesson_live_signals v ON v.participant_id=s.id"
+                                + " LEFT JOIN lesson_students target ON target.id=v.seat_of AND target.lesson_id=s.lesson_id"
                                 + " WHERE r.lesson_id=? AND r.round_id=? AND r.status<>'voided' ORDER BY r.sequence",
                         lessonId, credential.get("round_id")).stream()
                 .map(row -> new Selected(Objects.toString(row.get("name")), Objects.toString(row.get("seat_label"), null))).toList();

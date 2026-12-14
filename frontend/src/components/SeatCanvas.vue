@@ -10,6 +10,7 @@ const props = withDefaults(
     width: number;
     height: number;
     items: LayoutItem[];
+    signals?: Record<string, { label: string; tone: string }>;
     names?: Record<string, string>;
     reminders?: Record<string, string>;
     selected?: string;
@@ -142,7 +143,11 @@ function pointerDown(event: PointerEvent, item: LayoutItem, index: number) {
       v-for="(item, index) in items"
       :key="itemKey(item, index)"
       :data-seat-key="itemKey(item, index)"
-      :aria-label="accessibleLabel(item, index)"
+      :aria-label="
+        [accessibleLabel(item, index), signals?.[itemKey(item, index)]?.label]
+          .filter(Boolean)
+          .join(' · ')
+      "
       :title="accessibleLabel(item, index)"
       class="layout-object"
       :class="[
@@ -176,6 +181,12 @@ function pointerDown(event: PointerEvent, item: LayoutItem, index: number) {
       @keydown.enter.prevent="emit('select', item, index)"
       @keydown.space.prevent="emit('select', item, index)"
     >
+      <span
+        v-if="signals?.[itemKey(item, index)]"
+        class="seat-live"
+        :class="signals[itemKey(item, index)].tone"
+        >{{ signals[itemKey(item, index)].label }}</span
+      >
       <SeatTile
         v-if="pins && item.kind === 'seat'"
         :item="item"
@@ -270,5 +281,33 @@ function pointerDown(event: PointerEvent, item: LayoutItem, index: number) {
 .seat-reminder-control:focus-visible {
   outline: 3px solid #b092d6;
   outline-offset: 2px;
+}
+</style>
+
+<style scoped>
+.seat-live {
+  position: absolute;
+  z-index: 4;
+  right: -3px;
+  top: -6px;
+  background: #546577;
+  color: #fff !important;
+  font-weight: 600;
+  font-size: clamp(11px, 0.9vw, 14px);
+  line-height: 1.4;
+  letter-spacing: 0;
+  padding: 1px 6px;
+  border-radius: 20px;
+  border: 1px solid white;
+  pointer-events: none;
+}
+.seat-live.good {
+  background: #087660;
+}
+.seat-live.warn {
+  background: #ae4314;
+}
+.seat-live.busy {
+  background: #3959ad;
 }
 </style>

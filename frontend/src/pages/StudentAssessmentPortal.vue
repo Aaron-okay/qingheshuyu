@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiveSignal from '../components/LiveSignal.vue';
 import { computed, defineAsyncComponent, h, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -334,6 +335,7 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+      <LiveSignal />
       <p v-if="error" role="alert" class="student-error">{{ error }}</p>
       <p v-if="studyView && busy && !tasks.length" class="student-inline-empty" role="status">
         正在确认访问权限…

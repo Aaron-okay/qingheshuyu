@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiveSignal from '../components/LiveSignal.vue';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import {
@@ -50,6 +51,12 @@ const freeAttempt = route.params.freeAttemptId ? String(route.params.freeAttempt
 const {
   session,
   currentMode: mode,
+  exam,
+  pendingCount,
+  recovering,
+  memoryOnly,
+  conflict,
+  resolveConflict,
   questions,
   ready,
   busy,
@@ -256,7 +263,7 @@ function updateNetworkStatus() {
 async function confirmAndExit() {
   if (exiting.value) return;
   if (timed.value) {
-    if (!savingAnswer.value) settleExit(true);
+    if (!savingAnswer.value && !pendingCount.value) settleExit(true);
     return;
   }
   exiting.value = true;
@@ -335,7 +342,8 @@ const locked = computed(
     busy.value ||
     !ready.value ||
     !!saveError.value ||
-    !online.value ||
+    (!online.value && !exam.value) ||
+    !!conflict.value ||
     (timed.value && !submitted.value && remainingSeconds.value === 0),
 );
 const unconfirmedNumber = computed(() => {
@@ -387,7 +395,8 @@ async function closeDraft(id: string) {
 }
 function openSubmission() {
   settingsOpen.value = false;
-  if (!submitted.value && !locked.value) submitDialog.value?.showModal();
+  if (!submitted.value && !locked.value && online.value && !recovering.value)
+    submitDialog.value?.showModal();
 }
 async function jumpToFirstUnanswered() {
   const id = unanswered.value[0]?.id;
@@ -666,7 +675,7 @@ onUnmounted(() => {
             v-if="!submitted"
             class="answer-submit-button"
             type="button"
-            :disabled="locked"
+            :disabled="locked || !online || recovering || !!pendingCount"
             @click="openSubmission"
           >
             <Send :size="17" />交卷
@@ -676,6 +685,9 @@ onUnmounted(() => {
     </header>
 
     <main class="answer-main">
+      <LiveSignal
+        v-if="ready && !submitted && (studentPublication || studentAttempt || freeAttempt)"
+      />
       <div v-if="!submitted" class="answer-session-note">
         <span>{{
           mode === 'practice'
@@ -692,21 +704,51 @@ onUnmounted(() => {
           role="status"
           :class="{ 'answer-storage-warning': saveError || !online || unsavedEntries.length }"
           >{{
-            !online
-              ? '网络已断开 · 暂停编辑和交卷'
-              : saveError
-                ? pendingAnswer
-                  ? `${unconfirmedNumber}保存待核对`
-                  : '答卷状态待核对'
-                : savingAnswer
-                  ? `正在保存${unconfirmedNumber}…`
-                  : unsavedEntries.length
-                    ? '有未保存的改动'
-                    : ready
-                      ? '已保存到数据库'
-                      : '正在读取…'
+            exam && (!online || pendingCount || recovering)
+              ? (!online ? '离线' : recovering ? '正在重连' : '同步中') +
+                ' · ' +
+                pendingCount +
+                ' 题待确认'
+              : !online
+                ? '网络已断开 · 暂停编辑和交卷'
+                : saveError
+                  ? pendingAnswer
+                    ? `${unconfirmedNumber}保存待核对`
+                    : '答卷状态待核对'
+                  : savingAnswer
+                    ? `正在保存${unconfirmedNumber}…`
+                    : unsavedEntries.length
+                      ? '有未保存的改动'
+                      : ready
+                        ? '已保存到数据库'
+                        : '正在读取…'
           }}</span
         >
+      </div>
+      <div v-if="conflict" role="alert" class="answer-error-banner">
+        第
+        {{
+          questions.findIndex((q) => q.id === conflict) + 1
+        }}
+        题在别处有不同答案。当前显示本页答案。
+        <button type="button" class="answer-secondary-button" @click="goToQuestion(conflict)">
+          查看本题
+        </button>
+        <button type="button" class="answer-secondary-button" @click="resolveConflict(false)">
+          采用云端
+        </button>
+        <button type="button" class="answer-secondary-button" @click="resolveConflict(true)">
+          保留本页
+        </button>
+      </div>
+      <div
+        v-else-if="exam && (!online || recovering || (memoryOnly && pendingCount))"
+        role="status"
+        class="answer-error-banner"
+      >
+        {{
+          memoryOnly ? '改动仅在内存中，请勿刷新。' : '改动暂存在此标签页，请勿关闭。'
+        }}恢复连接后自动核对，截止时间不变，以服务器收到的答案为准。
       </div>
       <div v-if="saveError" class="answer-error-banner" role="alert">
         <span>{{ saveError }}</span
@@ -902,7 +944,9 @@ onUnmounted(() => {
             paused ||
             !ready ||
             !!saveError ||
-            !online ||
+            (!online && !exam) ||
+            !!conflict ||
+            (timed && remainingSeconds === 0) ||
             draftQuestionId === question.id
           "
           :study-tools="favoriteAvailable && study.ready.value"
@@ -947,7 +991,7 @@ onUnmounted(() => {
         ><button
           type="button"
           class="answer-submit-button"
-          :disabled="locked"
+          :disabled="locked || !online || recovering || !!pendingCount"
           @click="openSubmission"
         >
           检查并交卷
@@ -1058,6 +1102,9 @@ onUnmounted(() => {
           退出不会清除已保存的答案，倒计时继续，到时自动交卷。草稿只可在当前标签页回看，不随账号同步。
         </p>
         <p v-if="savingAnswer" role="status">正在保存最新作答，请稍候。</p>
+        <p v-else-if="pendingCount" role="alert">
+          还有 {{ pendingCount }} 题未同步，请等待保存后退出。
+        </p>
         <p v-else-if="saveError || !online" role="alert">
           当前有保存结果未确认，退出后只会保留服务器已收到的内容。
         </p>
@@ -1080,7 +1127,7 @@ onUnmounted(() => {
         <button
           class="answer-submit-button"
           type="button"
-          :disabled="exiting || (timed && savingAnswer)"
+          :disabled="exiting || (timed && (savingAnswer || !!pendingCount))"
           @click="confirmAndExit"
         >
           {{ exiting ? '正在退出…' : '确认退出' }}

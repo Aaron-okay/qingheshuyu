@@ -537,8 +537,8 @@ function addRule() {
   a.value = '';
   b.value = '';
 }
-function smart(fill = false) {
-  const result = engine.value.solve(orderedSeats(), locks.value, snapshot().pairs, fill);
+function smart(fill = false, rotate = false) {
+  const result = engine.value.solve(orderedSeats(), locks.value, snapshot().pairs, fill, rotate);
   if (typeof result === 'string') return ElMessage.warning(result);
   commit(result);
   rulesOpen.value = false;
@@ -1449,7 +1449,9 @@ watch([classId, roomId], load, { immediate: true });
       </div></Teleport
     >
     <el-drawer v-model="rulesOpen" title="智能排座规则" size="min(610px,94vw)" append-to-body>
-      <p>规则随账号同步。智能重排保留锁定座位，尽量少换人；自动补位不动已排学生。</p>
+      <p>
+        规则随账号同步。智能重排保留锁定座位，尽量少换人；自动补位不动已排学生。按规则轮换优先换到不同的可用机位，仍保留锁定与同桌等约束。
+      </p>
       <el-radio-group v-model="ruleKind">
         <el-radio-button v-for="k in ['分开', '同桌', '前排', '指定区域']" :key="k" :value="k">{{
           k === '同桌' ? '必须相邻' : k === '分开' ? '不相邻' : k === '前排' ? '前两排' : k
@@ -1498,6 +1500,7 @@ watch([classId, roomId], load, { immediate: true });
       </div>
       <template #footer
         ><el-button @click="rulesOpen = false">返回画布</el-button
+        ><el-button @click="smart(false, true)">按规则轮换</el-button
         ><el-button type="primary" @click="smart()">智能重排并预览</el-button></template
       >
     </el-drawer>

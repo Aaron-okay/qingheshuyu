@@ -72,12 +72,22 @@ const pendingTasks = computed(() =>
   tasks.value.filter((task) => ['pending_confirmation', 'todo', 'submitted'].includes(task.status)),
 );
 const rosterReady = computed(() => !!selectedClass.value?.student_count);
+const faultCount = computed(
+  () =>
+    seating.value?.items.filter((item) => item.kind === 'seat' && item.fault_status === 'fault')
+      .length ?? 0,
+);
 const seatingReady = computed(
   () =>
     selectedLesson.value?.venue === 'classroom' ||
     (seating.value?.plan?.status === 'published' &&
       seating.value.plan.layout_version_id === seating.value.layout?.id &&
       seating.value.assignments.length === roster.value.length &&
+      seating.value.assignments.every((a) =>
+        seating.value!.items.some(
+          (i) => i.id === a.layout_item_id && i.usable && i.fault_status !== 'fault',
+        ),
+      ) &&
       roster.value.every((student) =>
         seating.value!.assignments.some((assignment) => assignment.student_id === student.id),
       ) &&
@@ -182,7 +192,11 @@ const left = computed(() =>
 const lessonCount = computed(
   () => availableLessons.value.filter((l) => l.status === 'completed').length,
 );
+const unclosed = ref<{ id: string; lesson_date: string; class_name: string }[]>([]);
 onMounted(() => {
+  void request<typeof unclosed.value>('/lessons/unclosed')
+    .then((rows) => (unclosed.value = rows))
+    .catch(() => {});
   void load();
   tick = window.setInterval(() => (now.value = Date.now()), 15000);
 });
@@ -190,6 +204,20 @@ onBeforeUnmount(() => clearInterval(tick));
 </script>
 <template>
   <div class="glass-dashboard" v-loading="loading">
+    <el-alert
+      v-if="unclosed.length"
+      type="warning"
+      :closable="false"
+      title="有较早的课堂尚未结束，请核实后在课堂内结课"
+    >
+      <el-button
+        v-for="row in unclosed"
+        :key="row.id"
+        link
+        @click="router.push('/classroom/' + row.id)"
+        >{{ row.lesson_date }} · {{ row.class_name }} →</el-button
+      >
+    </el-alert>
     <header class="glass-page-header">
       <div>
         <h1>{{ greeting }}，{{ appState.user?.displayName }}</h1>
@@ -335,7 +363,15 @@ onBeforeUnmount(() => clearInterval(tick));
               >普通教室</span
             >
             <button v-else type="button" class="glass-prep-state" @click="viewSeating">
-              {{ readinessLoading ? '检查中' : seatingReady ? '已发布' : '待编排' }}
+              {{
+                readinessLoading
+                  ? '检查中'
+                  : faultCount
+                    ? faultCount + ' 台故障 · ' + (seatingReady ? '已避开' : '请核对')
+                    : seatingReady
+                      ? '已发布'
+                      : '待编排'
+              }}
             </button>
           </li>
           <li>
