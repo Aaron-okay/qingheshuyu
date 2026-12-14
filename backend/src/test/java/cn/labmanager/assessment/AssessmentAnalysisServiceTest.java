@@ -82,6 +82,9 @@ class AssessmentAnalysisServiceTest {
     var service = new AssessmentAnalysisService(database, access, paper);
     var report = service.report(10L, null);
     verify(access).classAccess(2L);
+    assertEquals("11", report.students().get(0).outcomes());
+    assertEquals("0-", report.students().get(1).outcomes());
+    assertTrue(report.students().subList(2,5).stream().allMatch(s -> s.outcomes().isEmpty()));
     assertEquals("first", report.attemptBasis());
     assertEquals(2, report.submitted());
     assertEquals(1, report.inProgress());

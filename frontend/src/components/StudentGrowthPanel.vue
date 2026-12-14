@@ -10,6 +10,7 @@ import {
   Gem,
   ArrowUpRight,
 } from 'lucide-vue-next';
+import { practiceFocus, exportSummary } from '../assessment/studyPlan';
 import { request } from '../api';
 interface Score {
   id: string;
@@ -75,6 +76,47 @@ const bestGain = computed(() => {
 const mastered = computed(
   () => data.value?.topics.filter((t) => t.total >= 3 && t.correct * 5 >= t.total * 4).length ?? 0,
 );
+const priorities = computed(() =>
+  (data.value?.topics || []).filter((t) => t.correct < t.total).slice(0, 3),
+);
+function portfolio() {
+  const g = data.value;
+  if (!g) return;
+  exportSummary('我的成长档案', [
+    '累计作答 ' +
+      g.answered +
+      ' 题 · 已纠正 ' +
+      g.corrected +
+      ' 题 · 已掌握 ' +
+      mastered.value +
+      ' 个知识点',
+    '优先巩固：' + (priorities.value.map((t) => t.label).join('、') || '暂无'),
+    '',
+    '知识点 · 同一任务每题取最近结果',
+    ...g.topics.map(
+      (t) =>
+        t.label +
+        '  ' +
+        t.correct +
+        '/' +
+        t.total +
+        '  ' +
+        (t.total < 3 ? '样本较少' : t.correct * 5 >= t.total * 4 ? '已掌握' : '继续巩固'),
+    ),
+    '',
+    '已公开成绩',
+    ...scores.value.map(
+      (s) =>
+        new Date(s.date).toLocaleDateString('zh-CN') +
+        '  ' +
+        s.title +
+        '  ' +
+        s.score +
+        '/' +
+        s.max,
+    ),
+  ]);
+}
 const badges = computed(() => [
   { name: '初露锋芒', rule: '首次交卷', icon: Sprout, on: !!data.value?.submitted },
   {
@@ -274,6 +316,19 @@ function day(s: Score) {
         </section>
       </div>
       <section>
+        <h3>下一步学习计划 <small>按正确率推荐，最多 3 项</small></h3>
+        <p v-if="!priorities.length">暂无需要巩固的知识点。完成更多练习后再来看看。</p>
+        <div v-for="(t, i) in priorities" :key="t.label" class="study-step">
+          <strong>{{ i + 1 }} · {{ t.label }}</strong
+          ><span>答对 {{ t.correct }} / {{ t.total }} {{ t.total < 3 ? ' · 样本较少' : '' }}</span>
+          <router-link v-if="t.reviewId" :to="'/student/review/' + t.reviewId">先复盘</router-link>
+          <router-link to="/student?view=smart-practice" @click="practiceFocus = t.label"
+            >专项练习 →</router-link
+          >
+        </div>
+        <div class="gr-links"><button @click="portfolio">导出我的成长档案</button></div>
+      </section>
+      <section>
         <h3>
           成长勋章 <small>已获得 {{ badges.filter((b) => b.on).length }} / 6</small>
         </h3>
@@ -289,6 +344,21 @@ function day(s: Score) {
   </div>
 </template>
 <style scoped>
+.study-step {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #ddebe6;
+}
+.study-step strong {
+  margin-right: auto;
+}
+.study-step a {
+  color: #126551;
+  font-weight: 600;
+}
 .growth {
   color: #173732;
   display: grid;

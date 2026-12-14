@@ -685,8 +685,8 @@ function applyDraft(draft: DraftDetail) {
 }
 watch(
   () => form.mode,
-  (mode) => {
-    if (mode !== 'exam') smartMode.value = false;
+  () => {
+    smartMode.value = false;
   },
 );
 function applySmartPaper(
@@ -1728,8 +1728,8 @@ onMounted(load);
         }}</el-button
         ><span>已选 {{ chosen.length }} 题 · 满分 {{ selectedPoints }} 分</span>
       </div>
-      <div v-if="form.mode === 'exam' && !editPaper && !loadedDraft" class="paper-selection-mode">
-        <el-radio-group v-model="smartMode" aria-label="考试组卷方式">
+      <div v-if="!editPaper && !loadedDraft" class="paper-selection-mode">
+        <el-radio-group v-model="smartMode" aria-label="练习与考试组卷方式">
           <el-radio-button :value="false">手动选题</el-radio-button>
           <el-radio-button :value="true">智能组卷</el-radio-button>
         </el-radio-group>

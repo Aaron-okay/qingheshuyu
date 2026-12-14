@@ -1,3 +1,4 @@
+import { paperFocus, practiceFocus } from './assessment/studyPlan';
 import { feedback } from './uiFeedback';
 
 let csrfToken = '';
@@ -39,6 +40,8 @@ function usesLogin(path: string) {
 }
 
 function resetSessionState() {
+  paperFocus.value = null;
+  practiceFocus.value = '';
   csrfToken = '';
   authenticated = false;
   sessionVersion++;

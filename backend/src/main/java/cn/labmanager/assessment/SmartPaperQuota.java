@@ -11,7 +11,11 @@ final class SmartPaperQuota {
           + (difficulty == null ? "" : " · 难度 " + difficulty);
     }
   }
-  record Candidate(String id, String chapter, String type, Integer difficulty, int points) {}
+  record Candidate(String id, String chapter, String type, Integer difficulty, int points, String knowledge) {
+    Candidate(String id,String chapter,String type,Integer difficulty,int points) {
+      this(id,chapter,type,difficulty,points,"");
+    }
+  }
   record Plan(int count, int points, List<Rule> rules) {}
 
   private SmartPaperQuota() {}

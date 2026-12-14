@@ -35,6 +35,7 @@ export interface AnalysisQuestion
 
 export interface AnalysisStudent {
   studentId: string;
+  outcomes?: string;
   name: string;
   studentNo: string;
   status: 'submitted' | 'grading_pending' | 'in_progress' | 'not_started' | 'closed';

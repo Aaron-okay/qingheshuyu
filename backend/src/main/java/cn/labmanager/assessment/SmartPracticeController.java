@@ -54,8 +54,16 @@ class SmartPracticeController {
             questions.stream().mapToInt(AnswerPaper.Question::points).sum()));
       }
     }
-    var availability = active == null ? SmartQuestionPlan.availability(pool(ownerId)) : List.of();
-    return fields("activeAttemptId", active, "history", history, "availability", availability,
+    var available = active == null ? pool(ownerId) : List.<SmartQuestionPlan.Candidate<AnswerPaper.Question>>of();
+    var availability = SmartQuestionPlan.availability(available);
+    var topics = new TreeMap<String,List<SmartQuestionPlan.Candidate<AnswerPaper.Question>>>();
+    for (var item:available) {
+      var label = topic(item.value());
+      if (!label.isBlank() && SmartQuestionPlan.TYPES.containsKey(item.type()))
+        topics.computeIfAbsent(label,k->new ArrayList<>()).add(item);
+    }
+    var inventory = topics.entrySet().stream().map(e->fields("label",e.getKey(),"rows",SmartQuestionPlan.availability(e.getValue()))).toList();
+    return fields("activeAttemptId", active, "history", history, "availability", availability, "topics", inventory,
         "sourceState", active != null ? "resumable" : !availability.isEmpty() ? "ready" : emptySourceState(ownerId));
   }
 
@@ -75,7 +83,10 @@ class SmartPracticeController {
     for (Object kind : kinds) types.add(SmartQuestionPlan.type(kind));
     int count = integer(request, "count", 1, 50);
     Integer difficulty = SmartQuestionPlan.difficulty(request.get("difficulty"));
-    var selected = SmartQuestionPlan.pick(pool(user.id()), types, difficulty, count, random);
+    String focus = Objects.toString(optionalText(request, "topic", 100),"").strip();
+    var eligible = pool(user.id()).stream()
+        .filter(c -> focus.isEmpty() || focus.equals(topic(c.value()))).toList();
+    var selected = SmartQuestionPlan.pick(eligible, types, difficulty, count, random);
     return workspace.createFreePractice(user.id(), selected);
   }
 
@@ -141,6 +152,11 @@ class SmartPracticeController {
       candidates.add(new SmartQuestionPlan.Candidate<>(question, question.type(), difficulty));
     });
     return candidates;
+  }
+
+  static String topic(AnswerPaper.Question q) {
+    String label = Objects.toString(q.knowledge(), "").strip();
+    return label.isBlank() ? Objects.toString(q.chapter(), "").strip() : label;
   }
 
   private boolean available(String image, Map<String, Boolean> cache) {

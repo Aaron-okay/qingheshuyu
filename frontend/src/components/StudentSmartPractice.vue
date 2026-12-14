@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { practiceFocus } from '../assessment/studyPlan';
 import { useRouter } from 'vue-router';
 import {
   ArrowRight,
@@ -34,6 +35,7 @@ const startError = ref('');
 interface PracticeHistory {
   activeAttemptId: string | null;
   availability?: QuestionAvailability[];
+  topics?: { label: string; rows: QuestionAvailability[] }[];
   sourceState?: SmartPracticeSourceState;
   history: {
     id: string;
@@ -44,10 +46,22 @@ interface PracticeHistory {
   }[];
 }
 const data = ref<PracticeHistory>({ activeAttemptId: null, history: [] });
+const focus = ref(''),
+  notice = ref('');
+const focused = computed(() => data.value.topics?.find((t) => t.label === focus.value));
+function selectFocus() {
+  notice.value = '';
+  if (!focused.value) return;
+  resetFilters();
+  count.value = Math.min(
+    5,
+    focused.value.rows.reduce((n, r) => n + r.count, 0),
+  );
+}
 const allTypes = questionTypes.map(({ value }) => value);
 const guidance = computed(() =>
   smartPracticeGuidance(
-    data.value.availability ?? [],
+    focused.value?.rows ?? data.value.availability ?? [],
     types.value,
     allTypes,
     difficulty.value,
@@ -92,6 +106,16 @@ async function load() {
   startError.value = '';
   try {
     data.value = await request('/student-assessment/smart-practice');
+    const wanted = practiceFocus.value || focus.value;
+    practiceFocus.value = '';
+    if (wanted && !data.value.activeAttemptId) {
+      focus.value = wanted;
+      if (!focused.value) {
+        notice.value = '「' + wanted + '」暂无开放题目，请选择其他知识点或返回成长中心复盘。';
+        focus.value = '';
+        count.value = '';
+      } else selectFocus();
+    }
   } catch (cause) {
     if (!(cause instanceof SessionExpiredError))
       error.value = cause instanceof Error ? cause.message : '暂时无法读取智能练习。';
@@ -105,6 +129,7 @@ async function start() {
   startError.value = '';
   try {
     const { id } = await request<{ id: string }>('/student-assessment/smart-practice', 'POST', {
+      topic: focus.value,
       count: count.value,
       types: types.value,
       difficulty: difficulty.value || undefined,
@@ -166,6 +191,16 @@ onMounted(() => {
           </div>
         </div>
         <form v-else class="practice-form" @submit.prevent="start">
+          <p v-if="notice" role="status">{{ notice }}</p>
+          <label v-if="data.topics?.length"
+            >专项知识点
+            <select v-model="focus" aria-label="专项知识点" @change="selectFocus">
+              <option value="">全部可用题目</option>
+              <option v-for="t in data.topics" :key="t.label" :value="t.label">
+                {{ t.label }} · {{ t.rows.reduce((n, r) => n + r.count, 0) }} 题
+              </option>
+            </select></label
+          >
           <div class="practice-form-pair">
             <label for="free-practice-count"
               >题目数量

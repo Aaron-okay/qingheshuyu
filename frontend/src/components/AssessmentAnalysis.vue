@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MasteryMap from "./MasteryMap.vue";
 import TeachingReport from '../components/TeachingReport.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
@@ -538,6 +539,7 @@ function openAnalysisSheet(type: 'score' | 'question') {
             <small>{{ passCount }} / {{ gradedCount }} 人已判分</small>
           </div>
         </dl>
+        <MasteryMap v-if="gradedCount" :key="taskId+report.attemptBasis" :report="report" @review="chooseTopic"/>
         <AssessmentGradeOverview :thresholds="gradeThresholds" :summary="gradeSummary" />
 
         <div v-if="!report.submitted" class="analysis-state" role="status">

@@ -31,7 +31,7 @@ class SmartPaperController {
             .stream().map(row -> new SmartQuestionPlan.Candidate<>(row.id(), row.type(), row.difficulty())).toList());
   }
 
-  record BankAvailability(String chapter, String type, Integer difficulty, long count) {}
+  record BankAvailability(String chapter, String type, Integer difficulty, long count,String knowledge) {}
 
   @GetMapping("/smart-paper/banks")
   @Transactional(readOnly = true)
@@ -41,16 +41,17 @@ class SmartPaperController {
     var counts = new LinkedHashMap<BankAvailability, Long>();
     for (var row : pool(Map.of("grade", grade, "courseId", courseId, "shared", shared, "mine", mine))) {
       if (row.type() == null || !SmartQuestionPlan.TYPES.containsKey(row.type())) continue;
-      counts.merge(new BankAvailability(row.chapter(), row.type(), row.difficulty(), 0), 1L, Long::sum);
+      counts.merge(new BankAvailability(row.chapter(), row.type(), row.difficulty(), 0,row.knowledge()), 1L, Long::sum);
     }
     return counts.entrySet().stream().map(entry -> new BankAvailability(entry.getKey().chapter(),
-        entry.getKey().type(), entry.getKey().difficulty(), entry.getValue())).toList();
+        entry.getKey().type(), entry.getKey().difficulty(), entry.getValue(),entry.getKey().knowledge())).toList();
   }
 
   @PostMapping("/smart-paper")
   @Transactional(readOnly = true)
   public Object draw(@RequestBody Map<String, Object> request) {
-    var pool = pool(request);
+    String focus = Objects.toString(optionalText(request,"knowledge",100),"").strip();
+    var pool = pool(request).stream().filter(row->focus.isEmpty() || focus.equals(row.knowledge())).toList();
     Map<String, Integer> picked;
     if (request.containsKey("smartPaperQuota")) {
       picked = SmartPaperQuota.assign(SmartPaperQuota.read(request.get("smartPaperQuota")), pool, random, false);
@@ -81,9 +82,9 @@ class SmartPaperController {
     for (String value : new String[]{grade, chapter}) if (value != null && !value.isBlank()) parameters.add(value);
     // Fetch only light metadata before selecting; read complete question bodies for the preview only.
     return database.list(
-        "SELECT id,chapter,difficulty,JSON_UNQUOTE(JSON_EXTRACT(body,'$.type')) type FROM assessment_bank_questions WHERE "
+        "SELECT id,chapter,knowledge,difficulty,JSON_UNQUOTE(JSON_EXTRACT(body,'$.type')) type FROM assessment_bank_questions WHERE "
           + scope, parameters.toArray()).stream().map(row ->
         new SmartPaperQuota.Candidate(row.get("id").toString(), Objects.toString(row.get("chapter"), "").trim(),
-            (String) row.get("type"), ((Number) row.get("difficulty")).intValue(), 0)).toList();
+            (String) row.get("type"), ((Number) row.get("difficulty")).intValue(), 0,Objects.toString(row.get("knowledge"),"").strip())).toList();
   }
 }

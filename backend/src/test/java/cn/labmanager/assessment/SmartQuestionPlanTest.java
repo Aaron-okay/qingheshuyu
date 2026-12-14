@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test;
 
 class SmartQuestionPlanTest {
   @Test
+  void practiceUsesTheSameTopicNamesAsGrowth() {
+    var q = org.mockito.Mockito.mock(AnswerPaper.Question.class);
+    org.mockito.Mockito.when(q.chapter()).thenReturn(" 文件管理 ");
+    org.mockito.Mockito.when(q.knowledge()).thenReturn(" 目录结构 ", " ", null);
+    assertEquals("目录结构", SmartPracticeController.topic(q));
+    assertEquals("文件管理", SmartPracticeController.topic(q));
+    assertEquals("文件管理", SmartPracticeController.topic(q));
+  }
+
+  @Test
   void honorsCountPointsDifficultyAndTypesWithoutRepeatingQuestions() {
     var rules = SmartQuestionPlan.rules(Map.of("rules", List.of(
         Map.of("type", "single", "count", 2, "points", 5, "difficulty", 4),

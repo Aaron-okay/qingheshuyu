@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { paperFocus } from '../assessment/studyPlan';
 import { Plus, Shuffle, Trash2 } from 'lucide-vue-next';
 import { request, SessionExpiredError } from '../api';
 import type { BankQuestion } from '../assessment/managementTypes';
@@ -13,6 +14,7 @@ const props = defineProps<{
 }>();
 type PickedQuestion = { question: BankQuestion; points: number };
 type BankCount = {
+  knowledge?: string;
   chapter: string;
   type: SmartPaperRule['type'];
   difficulty: number;
@@ -32,7 +34,59 @@ const rules = ref<DraftRule[]>([
 ]);
 const targets = reactive<{ count?: number; points?: number }>({ count: 10, points: 30 });
 const grade = ref('');
-const inventory = ref<BankCount[]>([]);
+const stock = ref<BankCount[]>([]),
+  knowledge = ref(''),
+  scopeChapter = ref('');
+const inventory = computed(() =>
+  stock.value.filter(
+    (i) =>
+      (!knowledge.value || i.knowledge === knowledge.value) &&
+      (!scopeChapter.value || i.chapter === scopeChapter.value),
+  ),
+);
+const choices = computed(() =>
+  Array.from(new Set(stock.value.map((i) => i.knowledge).filter((k): k is string => !!k))).sort(
+    (a, b) => a.localeCompare(b, 'zh-CN'),
+  ),
+);
+const matched = computed(
+  () =>
+    paperFocus.value &&
+    stock.value.some(
+      (i) =>
+        i.knowledge === paperFocus.value!.knowledge &&
+        (!paperFocus.value!.chapter || i.chapter === paperFocus.value!.chapter),
+    ),
+);
+function suggest(useFocus: boolean) {
+  if (useFocus && paperFocus.value) {
+    if (!matched.value) return;
+    knowledge.value = paperFocus.value.knowledge;
+    scopeChapter.value = paperFocus.value.chapter;
+  }
+  const kinds = Object.keys(types) as SmartPaperRule['type'][];
+  const remain = kinds.map((type) =>
+    inventory.value.filter((i) => i.type === type).reduce((n, i) => n + i.count, 0),
+  );
+  const counts = kinds.map(() => 0);
+  const size = Math.min(
+    10,
+    remain.reduce((n, x) => n + x, 0),
+  );
+  if (!size) return;
+  for (let i = 0, done = 0; done < size; i = (i + 1) % kinds.length) {
+    if (counts[i] < remain[i]) {
+      counts[i]++;
+      done++;
+    }
+  }
+  rules.value = kinds.flatMap((type, i) =>
+    counts[i]
+      ? [{ key: ruleKey++, type, chapter: scopeChapter.value, count: counts[i], points: 10 }]
+      : [],
+  );
+  useTotals();
+}
 const loading = ref(true);
 const busy = ref(false);
 const generated = ref(false);
@@ -132,7 +186,9 @@ watch(
     onCleanup(() => {
       stale = true;
     });
-    inventory.value = [];
+    stock.value = [];
+    knowledge.value = '';
+    scopeChapter.value = '';
     loading.value = true;
     inventoryError.value = '';
     if (
@@ -149,7 +205,7 @@ watch(
         mine: String(!!props.mine),
       });
       const rows = await request<BankCount[]>(`/assessment/smart-paper/banks?${filters}`);
-      if (!stale) inventory.value = rows;
+      if (!stale) stock.value = rows;
     } catch (cause) {
       if (!stale && !(cause instanceof SessionExpiredError))
         inventoryError.value = '读取题库库存失败';
@@ -161,7 +217,16 @@ watch(
 );
 let revision = 0;
 watch(
-  [rules, targets, grade, () => props.courseId, () => props.shared, () => props.mine],
+  [
+    rules,
+    targets,
+    grade,
+    knowledge,
+    scopeChapter,
+    () => props.courseId,
+    () => props.shared,
+    () => props.mine,
+  ],
   () => {
     revision++;
     generated.value = false;
@@ -199,6 +264,8 @@ async function draw() {
       courseId: props.courseId,
       shared: props.shared,
       mine: !!props.mine,
+      knowledge: knowledge.value,
+      chapter: scopeChapter.value,
       smartPaperQuota: quota,
     });
     if (revision === version) {
@@ -222,6 +289,30 @@ async function draw() {
         <p>每行指定题库、题型、数量与每题分值。本卷分值优先，不修改题库原题。</p>
       </div>
     </header>
+    <div class="quota-focus">
+      <el-select
+        v-model="knowledge"
+        filterable
+        clearable
+        placeholder="全部知识点"
+        aria-label="限定知识点"
+        style="width: 210px"
+        @change="scopeChapter = ''"
+      >
+        <el-option v-for="name in choices" :key="name" :label="name" :value="name" />
+      </el-select>
+      <span v-if="scopeChapter">限定章节：{{ scopeChapter }}</span>
+      <el-button :disabled="!inventory.length || busy" @click="suggest(false)"
+        >按库存均衡配题</el-button
+      >
+      <el-button v-if="paperFocus" :disabled="!matched || busy" @click="suggest(true)"
+        >使用讲评目标 · {{ paperFocus.knowledge }}</el-button
+      >
+      <small v-if="paperFocus && !matched && !loading"
+        >当前题源没有该章节的目标题，请调整科目或年级。</small
+      >
+      <small>自动配题将替换当前配额，按题型均衡分配，最多 10 题，每题 10 分，可继续调整。</small>
+    </div>
     <div class="quota-targets">
       <label
         >试卷总题量<input
@@ -425,5 +516,26 @@ async function draw() {
   justify-content: space-between;
   border-top: 1px solid var(--el-border-color-light);
   padding-top: 10px;
+}
+</style>
+
+<style scoped>
+.quota-focus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 18px;
+}
+.quota-focus small {
+  color: #526670;
+  flex-basis: 100%;
+}
+.quota-focus :deep(.el-button) {
+  margin: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

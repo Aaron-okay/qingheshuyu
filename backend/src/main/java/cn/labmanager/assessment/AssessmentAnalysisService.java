@@ -80,7 +80,12 @@ public class AssessmentAnalysisService {
       Integer scoreBand,
       int correct,
       int wrong,
-      int unanswered) {}
+      int unanswered, String outcomes) {
+    public Student(String studentId,String name,String studentNo,String status,String attemptId,
+        Integer score,Integer scoreBand,int correct,int wrong,int unanswered){
+      this(studentId,name,studentNo,status,attemptId,score,scoreBand,correct,wrong,unanswered,"");
+    }
+  }
 
   public record Report(
       String title,
@@ -178,12 +183,14 @@ public class AssessmentAnalysisService {
       int band = Math.min(Math.max(percentage / 10 - 5, 0), BAND_COUNT - 1);
       int correct = 0;
       int unanswered = 0;
+      var outcomes = new StringBuilder(questions.size());
       for (int questionIndex = 0; questionIndex < questions.size(); questionIndex++) {
         var question = questions.get(questionIndex);
         var saved = answers.get(question.id());
         var answer = saved == null ? null : saved.response();
         boolean answered = answer != null && !answer.isNull();
         boolean isCorrect = answered && saved.isCorrect(question);
+        outcomes.append(!answered ? '-' : isCorrect ? '1' : '0');
         if (isCorrect) correct++;
         if (!answered) unanswered++;
         questionCounts.get(questionIndex).add(answer, answered, isCorrect);
@@ -200,7 +207,7 @@ public class AssessmentAnalysisService {
               band,
               correct,
               questions.size() - correct - unanswered,
-              unanswered));
+              unanswered, outcomes.toString()));
       gradedCount++;
       bandCounts[band]++;
       scoreTotal += score;
