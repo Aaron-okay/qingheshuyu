@@ -1,57 +1,62 @@
 <p align="center">
-  <img src="frontend/src/assets/readme/campus.svg" width="100%" alt="青禾书语 · Qinghe Shuyu">
+  <img src="frontend/src/assets/readme/campus.svg" width="100%" alt="青禾书语">
 </p>
+
+<p align="center"><strong>面向学校的开源机房教学管理系统</strong></p>
 
 <p align="center">
-  <strong>面向学校的开源机房教学管理系统</strong><br>
-  <em>Open-source classroom management for school computer labs</em>
+  <a href="#classroom">课堂实景</a>　·　<a href="#practice">题库与答题</a>　·　<a href="#analysis">学情分析</a>　·　<a href="#start">本地运行</a>　·　<a href="#source">源码与许可</a>
 </p>
 
-<p align="center">
-  <a href="#classroom">课堂场景</a>　·　<a href="#english">English</a>　·　<a href="#start">本地运行</a>　·　<a href="#source">源码与许可</a>
-</p>
+青禾书语把课表、机位和课堂任务放在同一个工作台上。教师可以在课前排好座位，课上投屏点名、发布练习，课后根据答卷决定哪些题值得全班一起讲，哪些学生需要单独跟进。
 
-课前，教师按机房布局安排座位；上课时，把大字座位图投到屏幕上，学生就能找到自己的机位。练习结束后，教师可以逐题查看全班的作答情况，决定哪些内容需要再讲一遍。
-
-[![青禾云境主题下的座位编排工作区：左侧工具栏、中间机房布局、右侧学生名单](frontend/src/assets/readme/seating.png)](frontend/src/assets/readme/seating.png)
-
-<p align="center"><sub>教师端 · 座位编排　／　青禾云境主题　／　示例班级，使用模拟数据</sub></p>
-
-<details>
-<summary><strong>查看投屏效果 · 全屏大字座位图</strong></summary>
-
-[![全屏只读预览：姓名与机位编号分行显示，空位、故障和停用机位有独立标记](frontend/src/assets/readme/fullscreen.png)](frontend/src/assets/readme/fullscreen.png)
-
-预览时可以搜索姓名或机位、放大局部、切换师生视角。预览是只读的，拖动画面不会调换学生座位。
-
-</details>
+<p align="center"><sub>以下均为实际界面截图，班级、姓名、题目及成绩均为模拟数据。点击图片可查看原图。</sub></p>
 
 <a id="classroom"></a>
 
-## 一节机房课，怎样用青禾书语？
+## 教师首页 · 从今天的课表开始
 
-**课前 · 安排机位**<br>
-按班级和机房调出座位图。需要固定座位的学生可以先锁定机位，再给其余同学排座。教师可以保存备选方案、回看历史记录，也可以换一台设备继续编排。
+下一节是哪个班、在哪间机房、名单和座位是否已准备好，打开首页就能核对。教师可以直接开始上课，也可以先查看座位或处理上次课留下的跟进任务。
 
-**课上 · 组织互动**<br>
-从课表进入课堂，随机点名、记录课堂表现，把需要全班看到的内容投到大屏。学生用答题编号和个人口令登录，在自己的任务列表里找到练习或考试。
+[![教师首页：下一节课、课前准备清单和今日安排](frontend/src/assets/readme/home.png)](frontend/src/assets/readme/home.png)
 
-**测评 · 发布任务**<br>
-教师可以导入题目、组卷，按班级发布练习或限时考试。成绩和答案何时开放，由教师分别设置。
+### 座位编排与课堂投屏
 
-**课后 · 找到下一课的重点**<br>
-从班级成绩看整体情况，再查看逐题表现和个人答卷。全班容易出错的题可以集中讲解，个别学生需要帮助的地方可以记入课后跟进。
+| 座位编排 | 课堂投屏 |
+| :--- | :--- |
+| [![座位编排：机房布局、学生名单与故障机位](frontend/src/assets/readme/seating.png)](frontend/src/assets/readme/seating.png) | [![课堂投屏：全班座位图与本轮抽答名单](frontend/src/assets/readme/display.png)](frontend/src/assets/readme/display.png) |
+| 先锁定需要固定的机位，再为其他学生排座。可以保存备选方案，换设备继续编排。 | 大屏显示姓名和机位编号。随机点名后，本轮抽答名单显示在座位图旁。 |
 
-<a id="english"></a>
+<details>
+<summary><strong>展开查看全屏大字座位图</strong></summary>
 
-## English overview
+[![全屏预览：姓名、机位编号和设备状态](frontend/src/assets/readme/fullscreen.png)](frontend/src/assets/readme/fullscreen.png)
 
-**Qinghe Shuyu** helps teachers manage school computer labs, from the first seating plan to the next lesson.
+按姓名或机位搜索，双击放大局部，也可以切换教师和学生视角。预览是只读的，拖动画面不会调换座位。
 
-- **Plan the room.** Map workstations, lock assigned seats, compare arrangements, and display a read-only seating chart so students can find their computers.
-- **Run a lesson.** Open a class from the timetable, pick students at random, record participation, and share content on the classroom display.
-- **Assign work.** Build assessments from a question bank and publish practice sets or timed exams. Students sign in to a dedicated portal to complete their assignments.
-- **Review learning.** Compare results across questions, inspect individual submissions, and plan follow-up support. Teachers control when students see scores and answers.
+</details>
+
+<a id="practice"></a>
+
+## 题库与答题 · 同一份练习的两个视角
+
+| 教师端 · 题库管理 | 学生端 · 在线答题 |
+| :--- | :--- |
+| [![教师题库：按章节浏览题目、筛选题型和难度](frontend/src/assets/readme/bank.png)](frontend/src/assets/readme/bank.png) | [![学生答题：选择答案、标记题目与查看答题进度](frontend/src/assets/readme/answer.png)](frontend/src/assets/readme/answer.png) |
+| 按章节管理题目，支持批量导入和同科共享。选题组卷后，可按班级发布练习或限时考试。 | 学生用答题编号和个人口令登录。答题卡标明已答、未答和已标记的题目，便于交卷前检查。 |
+
+<a id="analysis"></a>
+
+## 学情分析 · 决定下一节课讲什么
+
+示例班级的 24 名学生都已交卷。教师可以先看成绩分布，再按知识点查看答题情况。需要了解具体错因时，可以回到个人答卷，记录后续辅导要点。
+
+[![学情分析：交卷进度、平均分、成绩等级、分数分布和知识点答题情况](frontend/src/assets/readme/analysis.png)](frontend/src/assets/readme/analysis.png)
+
+教师可以分别设置成绩与答案的开放时间，学生在个人页面查看已开放的反馈。
+
+---
+
 
 <a id="start"></a>
 
@@ -134,9 +139,5 @@ npm run dev
 原创代码采用 [MIT 许可证](LICENSE)，不授予青禾书语名称或标识的商标使用权。第三方依赖及资源沿用各自许可，包括 [Noto Sans SC](frontend/public/fonts/noto-sans-sc/LICENSE) 和 [JSZip](frontend/src/vendor/jszip-LICENSE.md)。
 
 ---
-
-<p align="center">
-  <em>Helping every student build a foundation for lifelong learning.</em>
-</p>
 
 <p align="center"><strong>为学生终生发展奠基！</strong></p>
