@@ -676,7 +676,7 @@ export function useAnswerPreview(
       if (pythonDrafts.value.size && navigator.onLine && !pythonTimer && !pythonDrain)
         void flushPythonAnswers();
       if (
-        (currentMode.value === 'exam' || session.value.isPublished) &&
+        (currentMode.value === 'exam' || session.value.isPublished || session.value.timed) &&
         ready.value &&
         !closedByTeacher.value &&
         (!submitted.value ||

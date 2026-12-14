@@ -83,14 +83,15 @@ public class AnswerWorkspaceService {
   public Map<String, Object> readFreePractice(long attemptId) {
     var attempt = owned(attemptId);
     if (!isFreePractice(attempt)) throw new BusinessException(HttpStatus.NOT_FOUND, "未找到自由练习");
+    expireIfNeeded(attempt);
     return snapshot(attempt);
   }
 
-  Map<String, Object> createFreePractice(long ownerId, List<AnswerPaper.Question> selected) {
+  Map<String, Object> createFreePractice(long ownerId, List<AnswerPaper.Question> selected,int minutes) {
     long attemptId = database.insert("account_answer_attempts", fields(
         "owner_id", ownerId, "paper_version", FREE_PRACTICE_VERSION, "mode", "practice",
         "paper_snapshot", database.json(paper.shuffled(selected, shuffleRandom)),
-        "started_at", utc(clock.instant()), "active_timer_enabled", 1));
+        "started_at", utc(clock.instant()), "deadline_at",minutes==0?null:utc(clock.instant().plusSeconds(60L*minutes)), "active_timer_enabled", 1));
     return fields("id", Long.toString(attemptId));
   }
 
@@ -182,7 +183,7 @@ public class AnswerWorkspaceService {
     var attempt = owned(attemptId);
     if (isClosed(attempt) || isSubmitted(attempt) || expireIfNeeded(attempt)) return;
     // Old browsers can still call discard on exit; a live exam must keep its saved answers.
-    if ("exam".equals(attempt.get("mode")) || AssessmentClassService.isTimed(publication(attempt))) return;
+    if ((isFreePractice(attempt) && attempt.get("deadline_at")!=null) || "exam".equals(attempt.get("mode")) || AssessmentClassService.isTimed(publication(attempt))) return;
     if (revision != null) requireRevision(attempt, revision);
     Object currentClient = attempt.get("timing_client_id");
     if (clientId != null && currentClient != null && !clientId.equals(currentClient))
@@ -245,7 +246,7 @@ public class AnswerWorkspaceService {
     if (action.equals("submit")) {
       finish(attempt, now, "manual");
     } else {
-      if (!attempt.get("mode").equals("practice") || AssessmentClassService.isTimed(publication(attempt)))
+      if ((isFreePractice(attempt) && attempt.get("deadline_at")!=null) || !attempt.get("mode").equals("practice") || AssessmentClassService.isTimed(publication(attempt)))
         throw new BusinessException("限时测评的倒计时不能暂停");
       if (action.equals("pause")) {
         if (attempt.get("paused_at") == null) {
@@ -587,7 +588,7 @@ public class AnswerWorkspaceService {
         "displayName",
         user.displayName(),
         "title",
-        freePractice ? "智能练习" : published == null ? null : published.get("title"),
+        freePractice ? (attempt.get("deadline_at")==null?"自主练习":"限时模拟") : published == null ? null : published.get("title"),
         "freePractice",
         freePractice,
         "isPublished",
@@ -630,7 +631,7 @@ public class AnswerWorkspaceService {
         "deadlineAt",
         epoch(attempt.get("deadline_at")),
         "timed",
-        "exam".equals(attempt.get("mode")) || AssessmentClassService.isTimed(published),
+        "exam".equals(attempt.get("mode")) || (freePractice && attempt.get("deadline_at")!=null) || AssessmentClassService.isTimed(published),
         "extensionMinutes",
         attempt.get("exam_extension_minutes"),
         "submittedAt",

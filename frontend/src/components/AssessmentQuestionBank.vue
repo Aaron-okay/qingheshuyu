@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudyAccess from "./StudyAccess.vue"
 import { useAssessmentGuide } from '../assessment/useAssessmentGuide';
 import type { AssessmentSpotlight } from '../assessment/assessmentSpotlight';
 import {
@@ -827,6 +828,7 @@ onMounted(() => {
 </script>
 <template>
   <div class="bank-sharing-toolbar">
+    <StudyAccess v-if="personalView" :selected="selectedQuestions" />
     <div class="bank-scope-switch" role="group" aria-label="题库范围">
       <button type="button" :aria-pressed="personalView" @click="setBankView('personal')">
         我的题库

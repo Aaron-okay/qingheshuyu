@@ -44,6 +44,19 @@ const inventory = computed(() =>
       (!scopeChapter.value || i.chapter === scopeChapter.value),
   ),
 );
+const levels = ['不限', '1 · 入门', '2 · 基础', '3 · 标准', '4 · 提高', '5 · 挑战'];
+const level = computed(() => {
+  const values = new Set(rules.value.map((r) => r.difficulty || 0));
+  return values.size === 1 ? rules.value[0].difficulty || 0 : -1;
+});
+function chooseLevel(value: number) {
+  for (const rule of rules.value) rule.difficulty = value;
+}
+const autoStock = computed(() =>
+  inventory.value.filter((i) => !level.value || i.difficulty === level.value),
+);
+const countLevel = (v: number) =>
+  inventory.value.reduce((n, i) => n + (!v || i.difficulty === v ? i.count : 0), 0);
 const choices = computed(() =>
   Array.from(new Set(stock.value.map((i) => i.knowledge).filter((k): k is string => !!k))).sort(
     (a, b) => a.localeCompare(b, 'zh-CN'),
@@ -54,6 +67,7 @@ const matched = computed(
     paperFocus.value &&
     stock.value.some(
       (i) =>
+        (!level.value || i.difficulty === level.value) &&
         i.knowledge === paperFocus.value!.knowledge &&
         (!paperFocus.value!.chapter || i.chapter === paperFocus.value!.chapter),
     ),
@@ -66,7 +80,7 @@ function suggest(useFocus: boolean) {
   }
   const kinds = Object.keys(types) as SmartPaperRule['type'][];
   const remain = kinds.map((type) =>
-    inventory.value.filter((i) => i.type === type).reduce((n, i) => n + i.count, 0),
+    autoStock.value.filter((i) => i.type === type).reduce((n, i) => n + i.count, 0),
   );
   const counts = kinds.map(() => 0);
   const size = Math.min(
@@ -82,7 +96,16 @@ function suggest(useFocus: boolean) {
   }
   rules.value = kinds.flatMap((type, i) =>
     counts[i]
-      ? [{ key: ruleKey++, type, chapter: scopeChapter.value, count: counts[i], points: 10 }]
+      ? [
+          {
+            key: ruleKey++,
+            type,
+            chapter: scopeChapter.value,
+            count: counts[i],
+            points: 10,
+            difficulty: level.value || undefined,
+          },
+        ]
       : [],
   );
   useTotals();
@@ -236,7 +259,14 @@ watch(
   { deep: true },
 );
 function addRule() {
-  rules.value.push({ key: ruleKey++, chapter: '', type: 'single', count: 1, points: 1 });
+  rules.value.push({
+    key: ruleKey++,
+    chapter: '',
+    type: 'single',
+    count: 1,
+    points: 1,
+    difficulty: level.value > 0 ? level.value : undefined,
+  });
 }
 function useTotals() {
   targets.count = total.value;
@@ -289,6 +319,24 @@ async function draw() {
         <p>每行指定题库、题型、数量与每题分值。本卷分值优先，不修改题库原题。</p>
       </div>
     </header>
+    <div class="level-rail" role="group" aria-label="整卷难度">
+      <strong>整卷难度</strong>
+      <button
+        v-for="(name, i) in levels"
+        type="button"
+        :key="name"
+        :aria-pressed="level === i"
+        :disabled="busy"
+        @click="chooseLevel(i)"
+      >
+        {{ name }}<small>{{ countLevel(i) }} 题</small>
+      </button>
+      <span v-if="level < 0">已按行混合难度。自动配题前请选择整卷难度。</span>
+      <span v-else-if="!loading && !autoStock.length"
+        >当前难度没有可用题目，请更换难度或题源。</span
+      >
+      <span v-else>点击后应用到所有规则，仍可在下方逐行调整。题量按当前题源统计。</span>
+    </div>
     <div class="quota-focus">
       <el-select
         v-model="knowledge"
@@ -302,14 +350,14 @@ async function draw() {
         <el-option v-for="name in choices" :key="name" :label="name" :value="name" />
       </el-select>
       <span v-if="scopeChapter">限定章节：{{ scopeChapter }}</span>
-      <el-button :disabled="!inventory.length || busy" @click="suggest(false)"
+      <el-button :disabled="!autoStock.length || busy" @click="suggest(false)"
         >按库存均衡配题</el-button
       >
       <el-button v-if="paperFocus" :disabled="!matched || busy" @click="suggest(true)"
         >使用讲评目标 · {{ paperFocus.knowledge }}</el-button
       >
       <small v-if="paperFocus && !matched && !loading"
-        >当前题源没有该章节的目标题，请调整科目或年级。</small
+        >当前题源没有该章节的目标题，请调整难度、科目或年级。</small
       >
       <small>自动配题将替换当前配额，按题型均衡分配，最多 10 题，每题 10 分，可继续调整。</small>
     </div>
@@ -537,5 +585,43 @@ async function draw() {
   height: auto;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+</style>
+
+<style scoped>
+.level-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px;
+  background: #f2f7f7;
+  border-radius: 16px;
+  color: #1f4246;
+}
+.level-rail button {
+  flex: 1 0 85px;
+  cursor: pointer;
+  border: 1px solid #d0e2e1;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+}
+.level-rail button[aria-pressed='true'] {
+  background: #155e61;
+  color: white;
+  border-color: #155e61;
+}
+.level-rail small {
+  display: block;
+  margin-top: 3px;
+  opacity: 0.88;
+  color: inherit;
+}
+.level-rail span {
+  width: 100%;
+  font-size: 13px;
 }
 </style>

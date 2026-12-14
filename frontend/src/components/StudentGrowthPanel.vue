@@ -31,6 +31,7 @@ interface Growth {
   topics: { label: string; correct: number; total: number; reviewId: string | null }[];
   scores: Score[];
 }
+const independent = ref<{ sessions: number; total: number; correct: number; days_count: number }>();
 const data = ref<Growth>(),
   busy = ref(false),
   error = ref(''),
@@ -42,6 +43,9 @@ async function load() {
   data.value = undefined;
   try {
     data.value = await request<Growth>('/student-assessment/growth');
+    independent.value = await request<NonNullable<typeof independent.value>>(
+      '/student-assessment/smart-practice/progress',
+    ).catch(() => undefined);
     selected.value = recent.value.length - 1;
   } catch (e) {
     error.value = e instanceof Error ? e.message : '暂时无法读取成长记录';
@@ -83,6 +87,17 @@ function portfolio() {
   const g = data.value;
   if (!g) return;
   exportSummary('我的成长档案', [
+    ...(independent.value
+      ? [
+          '自主练习 ' +
+            independent.value.sessions +
+            ' 次，答对 ' +
+            independent.value.correct +
+            '/' +
+            independent.value.total +
+            ' 题',
+        ]
+      : []),
     '累计作答 ' +
       g.answered +
       ' 题 · 已纠正 ' +
@@ -316,6 +331,13 @@ function day(s: Score) {
         </section>
       </div>
       <section>
+        <template v-if="independent"
+          ><h3>自主学习足迹</h3>
+          <p>
+            累计学习 {{ independent.days_count }} 天 · 完成 {{ independent.sessions }} 次 · 答对
+            {{ independent.correct }} / {{ independent.total }} 题（不计入正式成绩）
+          </p></template
+        >
         <h3>下一步学习计划 <small>按正确率推荐，最多 3 项</small></h3>
         <p v-if="!priorities.length">暂无需要巩固的知识点。完成更多练习后再来看看。</p>
         <div v-for="(t, i) in priorities" :key="t.label" class="study-step">

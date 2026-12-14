@@ -20,6 +20,27 @@ import {
 } from '../assessment/smartPracticeGuidance';
 
 const router = useRouter();
+const modes = [
+  ['free', '自由组题', '按章节、知识点、难度和题型选择。'],
+  ['recommend', '智能推荐', '优先最近错题和薄弱知识点，再补充新题，最多 10 题。'],
+  ['daily', '每日一练', '按北京时间每日更新，在当前章节选出最多 5 题。'],
+  ['wrong', '错题重练', '重练最近 3000 条可用作答记录里最后一次未答对的题。'],
+  ['favorite', '收藏练习', '只抽取仍在可练范围内的已收藏原题。'],
+  ['mock', '限时模拟', '模拟考试倒计时，到时自动交卷，不计入正式考试。'],
+];
+const track = ref('free'),
+  chapter = ref(''),
+  minutes = ref(20);
+const current = computed(() => modes.find((m) => m[0] === track.value)!);
+function switchMode(value: string) {
+  if (loading.value || busy.value) return;
+  track.value = value;
+  focus.value = '';
+  notice.value = '';
+  count.value = 5;
+  resetFilters();
+  void load();
+}
 const questionTypes = [
   { value: 'single', label: '单选题' },
   { value: 'judgment', label: '判断题' },
@@ -34,6 +55,7 @@ const error = ref('');
 const startError = ref('');
 interface PracticeHistory {
   activeAttemptId: string | null;
+  chapters?: string[];
   availability?: QuestionAvailability[];
   topics?: { label: string; rows: QuestionAvailability[] }[];
   sourceState?: SmartPracticeSourceState;
@@ -91,7 +113,8 @@ const workspaceTitle = computed(() => {
   if (loading.value) return '智能出题';
   if (data.value.activeAttemptId) return '继续上次练习';
   if (error.value) return '暂时无法读取练习';
-  if (!emptySource.value) return '给自己出一套题';
+  if (!emptySource.value) return current.value[1];
+  if (track.value !== 'free' || chapter.value) return '当前范围暂无匹配题目';
   return data.value.sourceState === 'no_assigned_practice'
     ? '还没有可用题目'
     : guidance.value.title;
@@ -105,7 +128,13 @@ async function load() {
   error.value = '';
   startError.value = '';
   try {
-    data.value = await request('/student-assessment/smart-practice');
+    const params = new URLSearchParams({ track: track.value, chapter: chapter.value });
+    data.value = await request('/student-assessment/smart-practice?' + params);
+    const total = (data.value.availability || []).reduce((n, q) => n + q.count, 0);
+    if (total && track.value !== 'free') {
+      resetFilters();
+      count.value = Math.min(total, track.value === 'mock' ? 20 : track.value === 'daily' ? 5 : 10);
+    }
     const wanted = practiceFocus.value || focus.value;
     practiceFocus.value = '';
     if (wanted && !data.value.activeAttemptId) {
@@ -129,6 +158,9 @@ async function start() {
   startError.value = '';
   try {
     const { id } = await request<{ id: string }>('/student-assessment/smart-practice', 'POST', {
+      track: track.value,
+      chapter: chapter.value,
+      minutes: minutes.value,
       topic: focus.value,
       count: count.value,
       types: types.value,
@@ -148,6 +180,30 @@ onMounted(() => {
 </script>
 
 <template>
+  <section class="track-picker" v-if="!data.activeAttemptId">
+    <div role="group" aria-label="练习方式">
+      <button
+        v-for="m in modes"
+        :key="m[0]"
+        :disabled="loading || busy"
+        :aria-pressed="track === m[0]"
+        @click="switchMode(m[0])"
+      >
+        {{ m[1] }}
+      </button>
+    </div>
+    <p>{{ current[2] }}</p>
+    <select
+      v-if="chapter || data.chapters?.length"
+      aria-label="练习章节"
+      v-model="chapter"
+      :disabled="busy || loading"
+      @change="switchMode(track)"
+    >
+      <option value="">全部章节</option>
+      <option v-for="ch in data.chapters" :key="ch" :value="ch">{{ ch }}</option>
+    </select>
+  </section>
   <div class="free-practice-grid">
     <div class="practice-frame">
       <section
@@ -176,8 +232,15 @@ onMounted(() => {
           </button>
         </div>
         <div v-else-if="emptySource" class="practice-source">
-          <p v-if="data.sourceState === 'no_assigned_practice'" class="practice-lede" role="status">
-            <strong>请老师先发布普通练习。</strong>
+          <p v-if="track !== 'free' || chapter" class="practice-lede">
+            此范围暂无可练题目，请尝试自由组题或切换章节。
+          </p>
+          <p
+            v-else-if="data.sourceState === 'no_assigned_practice'"
+            class="practice-lede"
+            role="status"
+          >
+            <strong>请老师开放自主学习题目，或发布普通练习。</strong>
             练习结束并开放分数和解析后，你就可以在这里出题。
           </p>
           <p v-else class="practice-lede" role="status">{{ guidance.description }}</p>
@@ -191,6 +254,14 @@ onMounted(() => {
           </div>
         </div>
         <form v-else class="practice-form" @submit.prevent="start">
+          <label v-if="track === 'mock'"
+            >模拟时长（分钟）<input
+              v-model.number="minutes"
+              type="number"
+              min="1"
+              max="120"
+              required
+          /></label>
           <p v-if="notice" role="status">{{ notice }}</p>
           <label v-if="data.topics?.length"
             >专项知识点
@@ -253,7 +324,7 @@ onMounted(() => {
             </div>
           </div>
           <p class="practice-hint">
-            只从已分配给你、已结束且开放分数和解析的练习中抽题。不会直接抽取教师个人题库、同科共享题库或考试题。
+            题源来自教师为本班开放的题目，以及已分配、已结束并开放分数和解析的常规练习。考试关联题目不参与新抽题。
           </p>
           <button type="submit" class="practice-action" :disabled="!canStart">
             <Shuffle :size="17" aria-hidden="true" />{{ busy ? '正在抽题…' : '开始练习' }}
@@ -679,5 +750,40 @@ onMounted(() => {
   .free-practice-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+</style>
+
+<style scoped>
+.track-picker {
+  border: 1px solid #d4e6e2;
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 16px;
+  color: #224c49;
+}
+.track-picker div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.track-picker button,
+.track-picker select {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #eff6f5;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+}
+.track-picker button[aria-pressed='true'] {
+  background: #175b58;
+  color: white;
+}
+.track-picker p {
+  font-size: 14px;
+  margin: 10px 0;
 }
 </style>

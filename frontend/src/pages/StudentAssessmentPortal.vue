@@ -132,7 +132,7 @@ const pageContent = computed(() =>
   growthView.value
     ? { title: '个人成长中心', description: '回顾学习记录，找到下一步值得练习的知识点。' }
     : smartPracticeView.value
-      ? { title: '智能练习', description: '选题量、题型和难度，按自己的节奏练一套。' }
+      ? { title: '自主学习中心', description: '用老师开放的题目练习，按自己的节奏查漏补缺。' }
       : notesView.value
         ? { title: '我的笔记', description: '把做题时想明白的思路，留给下次复习。' }
         : favoritesView.value
@@ -278,7 +278,7 @@ onUnmounted(() => {
         <router-link
           :to="{ path: '/student', query: { view: 'smart-practice' } }"
           :aria-current-value="smartPracticeView ? 'page' : 'false'"
-          ><Shuffle :size="18" aria-hidden="true" />智能练习</router-link
+          ><Shuffle :size="18" aria-hidden="true" />自主学习</router-link
         >
         <router-link
           :to="{ path: '/student', query: { view: 'favorites' } }"
@@ -353,7 +353,7 @@ onUnmounted(() => {
               growthView
                 ? '成长中心'
                 : smartPracticeView
-                  ? '智能练习'
+                  ? '自主学习'
                   : notesView
                     ? '笔记'
                     : '收藏'
