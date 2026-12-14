@@ -141,6 +141,66 @@ public class AnswerPaper {
     return withOptions(question, shuffledOptions);
   }
 
+  // Only new student practice attempts use history; exams and saved snapshots stay untouched.
+  List<Question> practiceDraw(
+      List<Question> source, java.util.Map<String, Question> recent, Random random) {
+    var result = new ArrayList<Question>();
+    var counts = new java.util.HashMap<Integer, int[]>();
+    int last = -1, run = 0;
+    for (var q : shuffled(source, random)) {
+      var old = recent.get(q.id());
+      if (old != null && !q.type().equals(old.type())) old = null;
+      var options = new ArrayList<>(q.options());
+      int size = options.size();
+      if ("ordering".equals(q.type())
+          && size >= 3
+          && old != null
+          && options.equals(old.options())) {
+        // Two distinct swaps: at most one can be the solution.
+        Collections.swap(options, 0, 1);
+        if (q.correct().equals(mapper.valueToTree(options.stream().map(Option::id).toList()))) {
+          Collections.swap(options, 0, 1);
+          Collections.swap(options, 0, 2);
+        }
+        q = withOptions(q, options);
+      }
+      int pos = answerIndex(q);
+      if (pos >= 0) {
+        int[] used = counts.computeIfAbsent(size, n -> new int[n]);
+        if (!q.fixedOptionOrder() && size > 1) {
+          int avoid = old == null ? -1 : answerIndex(old);
+          int best = Integer.MAX_VALUE, target = pos, ties = 0;
+          for (int i = 0; i < size; i++) {
+            if (i == avoid) continue;
+            int cost = used[i] + (i == last ? (run >= 2 ? source.size() + 1 : 1) : 0);
+            if (cost < best) {
+              best = cost;
+              ties = 0;
+            }
+            if (cost == best && random.nextInt(++ties) == 0) target = i;
+          }
+          Collections.swap(options, pos, target);
+          q = withOptions(q, options);
+          pos = target;
+        }
+        used[pos]++;
+        run = pos == last ? run + 1 : 1;
+        last = pos;
+      }
+      result.add(q);
+    }
+    return result;
+  }
+
+  private static int answerIndex(Question q) {
+    if ("single".equals(q.type())) {
+      for (int i = 0; i < q.options().size(); i++) {
+        if (q.options().get(i).id().equals(q.correct().asText())) return i;
+      }
+    }
+    return -1;
+  }
+
   private static Question withOptions(Question question, List<Option> options) {
     return new Question(
         question.id(),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { themeState } from '../themes';
 import LiveSignal from '../components/LiveSignal.vue';
 import { computed, defineAsyncComponent, h, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -239,7 +240,7 @@ onUnmounted(() => {
     </button>
   </main>
   <LoginPanel v-else-if="!user" @student-signed-in="openStudentWorkspace" />
-  <main v-else class="student-portal is-workspace">
+  <main v-else class="student-portal is-workspace" :data-practice="smartPracticeView ? themeState.name : undefined">
     <aside class="student-sidebar" aria-label="学生工作台">
       <router-link to="/student" class="student-brand" :aria-label="`${APP_BRAND_NAME}学生工作台`">
         <img :src="APP_BRAND_ICON" alt="" class="student-brand-icon" width="40" height="40" />
@@ -320,7 +321,7 @@ onUnmounted(() => {
         </div>
         <div class="student-heading-actions">
           <span :class="{ 'student-home-date': taskView }"
-            ><CalendarDays v-if="taskView" :size="15" aria-hidden="true" />{{ dateCaption }}</span
+            ><CalendarDays v-if="taskView || smartPracticeView" :size="15" aria-hidden="true" />{{ dateCaption }}</span
           >
           <button
             v-if="!studyView"

@@ -87,11 +87,54 @@ public class AnswerWorkspaceService {
     return snapshot(attempt);
   }
 
-  Map<String, Object> createFreePractice(long ownerId, List<AnswerPaper.Question> selected,int minutes) {
-    long attemptId = database.insert("account_answer_attempts", fields(
-        "owner_id", ownerId, "paper_version", FREE_PRACTICE_VERSION, "mode", "practice",
-        "paper_snapshot", database.json(paper.shuffled(selected, shuffleRandom)),
-        "started_at", utc(clock.instant()), "deadline_at",minutes==0?null:utc(clock.instant().plusSeconds(60L*minutes)), "active_timer_enabled", 1));
+  Map<String, Object> createFreePractice(
+      long ownerId, List<AnswerPaper.Question> selected, int minutes) {
+    // Match by question revision, using only this learner's reviewable practice papers.
+    var recent = new LinkedHashMap<String, AnswerPaper.Question>();
+    var wanted = new LinkedHashSet<String>();
+    for (var q : selected) {
+      if (("single".equals(q.type()) && !q.fixedOptionOrder()) || "ordering".equals(q.type()))
+        wanted.add(q.id());
+    }
+    if (!wanted.isEmpty()) {
+      var history =
+          database.list(
+              """
+SELECT a.paper_snapshot FROM account_answer_attempts a
+LEFT JOIN assessment_attempt_links l ON l.attempt_id=a.id
+LEFT JOIN assessment_publications p ON p.id=l.publication_id
+WHERE a.owner_id=? AND a.status='submitted' AND a.total_score IS NOT NULL
+AND (a.paper_version=? OR (p.mode='practice' AND p.practice_feedback='score_and_explanation'
+  AND p.closes_at<=UTC_TIMESTAMP(3)))
+ORDER BY a.submitted_at DESC,a.id DESC LIMIT 30
+""",
+              ownerId,
+              FREE_PRACTICE_VERSION);
+      for (var row : history) {
+        for (var q : paper.fromSnapshot(row.get("paper_snapshot"))) {
+          if (wanted.remove(q.id())) recent.put(q.id(), q);
+        }
+        if (wanted.isEmpty()) break;
+      }
+    }
+    long attemptId =
+        database.insert(
+            "account_answer_attempts",
+            fields(
+                "owner_id",
+                ownerId,
+                "paper_version",
+                FREE_PRACTICE_VERSION,
+                "mode",
+                "practice",
+                "paper_snapshot",
+                database.json(paper.practiceDraw(selected, recent, shuffleRandom)),
+                "started_at",
+                utc(clock.instant()),
+                "deadline_at",
+                minutes == 0 ? null : utc(clock.instant().plusSeconds(60L * minutes)),
+                "active_timer_enabled",
+                1));
     return fields("id", Long.toString(attemptId));
   }
 
