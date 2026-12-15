@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onUnmounted } from 'vue';
 import { ChevronLeft, ChevronRight, Download, Plus, Printer, Upload } from 'lucide-vue-next';
 import { useRouter } from 'vue-router';
 import { downloadFile, request, runAction } from '../api';
@@ -72,12 +72,52 @@ const canSchedule = computed(
     termPeriods.value.length > 0 &&
     selectedTerm.value?.status === 'active',
 );
+import RuleEditor from '../components/RuleEditor.vue';
+const now = ref(Date.now());
+const timer = window.setInterval(() => (now.value = Date.now()), 15000);
+onUnmounted(() => window.clearInterval(timer));
+const expired = (l: Lesson) =>
+  l.status === 'scheduled' && Date.parse(l.scheduled_ends_at) <= now.value;
+const labelFor = (l: Lesson) =>
+  expired(l)
+    ? '已过期未开课'
+    : l.status === 'scheduled' && Date.parse(l.scheduled_at) <= now.value
+      ? '已到上课时间'
+      : statusLabel(l.status);
+const publishedOpen = ref(false),
+  editing = ref<Lesson | null>(null);
+const published = computed(() => {
+  const groups = new Map<string, Lesson[]>();
+  if (selectedTerm.value?.status !== 'active') return groups;
+  for (const l of lessons.value) {
+    if (!l.origin_entry_id || !movable(l) || Number(l.individually_adjusted)) continue;
+    const list = groups.get(l.origin_entry_id) ?? [];
+    list.push(l);
+    groups.set(l.origin_entry_id, list);
+  }
+  return groups;
+});
+const series = (l: Lesson | null) => published.value.get(l?.origin_entry_id || '') || [];
+const nextRule = computed(() =>
+  series(inspectedLesson.value).find(
+    (l) => l.lesson_date >= (inspectedLesson.value?.lesson_date || ''),
+  ),
+);
+function editRule(row: Lesson) {
+  detailOpen.value = false;
+  publishedOpen.value = false;
+  editing.value = row;
+}
+function ruleSaved() {
+  editing.value = null;
+  void load();
+}
 const canAdjust = computed(
   () =>
     canEdit.value &&
     !!inspectedLesson.value &&
     inspectedLesson.value.status === 'scheduled' &&
-    Date.parse(inspectedLesson.value.scheduled_at) > Date.now() &&
+    Date.parse(inspectedLesson.value.scheduled_at) > now.value &&
     (administrator.value || inspectedLesson.value.teacher_id === String(appState.user?.id)),
 );
 let loadSequence = 0;
@@ -158,9 +198,9 @@ const summary = computed(() =>
   ),
 );
 const stats = computed(() =>
-  ['scheduled', 'in_progress', 'completed', 'cancelled'].map((status) => ({
-    label: statusLabel(status),
-    n: summary.value.filter((l) => l.status === status).length,
+  ['scheduled', 'expired', 'in_progress', 'completed', 'cancelled'].map((status) => ({
+    label: status === 'expired' ? '已过期未开课' : statusLabel(status),
+    n: summary.value.filter((l) => (expired(l) ? 'expired' : l.status) === status).length,
   })),
 );
 const grid = computed(() => {
@@ -206,7 +246,7 @@ const dragged = ref<Lesson | null>(null),
 const movable = (l: Lesson) =>
   canEdit.value &&
   l.status === 'scheduled' &&
-  Date.parse(l.scheduled_at) > Date.now() &&
+  Date.parse(l.scheduled_at) > now.value &&
   (administrator.value || l.teacher_id === String(appState.user?.id));
 function drop(e: DragEvent, date: string, periodId: string, no: number) {
   const l = dragged.value;
@@ -342,6 +382,8 @@ function printWeek() {
 watch(
   () => appState.termId,
   () => {
+    editing.value = null;
+    publishedOpen.value = false;
     classId.value = '';
     teacherId.value = '';
     roomId.value = '';
@@ -359,6 +401,7 @@ watch(
 );
 watch([() => appState.termId], load, { immediate: true });
 function inspect(lesson: Lesson) {
+  now.value = Date.now();
   inspectedLesson.value = lesson;
   void history(lesson);
   detailOpen.value = true;
@@ -423,6 +466,9 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
     title="本学期由管理员统一排课，如需调整请联系管理员。"
   />
   <div class="term-bar">
+    <el-button v-if="administrator" :disabled="!loaded" @click="publishedOpen = true"
+      >已发布规则</el-button
+    >
     <el-button
       v-if="administrator"
       @click="
@@ -697,8 +743,8 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
             >
               <strong
                 >{{ lesson.class_name }}
-                <small v-if="lesson.status !== 'scheduled'">{{
-                  statusLabel(lesson.status)
+                <small v-if="lesson.status !== 'scheduled' || expired(lesson)">{{
+                  labelFor(lesson)
                 }}</small></strong
               ><span>{{ lesson.course_name }} · {{ lesson.room_name || '地点待确认' }}</span>
               <small v-if="administrator">{{ lesson.teacher_name }}</small>
@@ -758,9 +804,34 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
           inspectedLesson.teacher_name
         }}</el-descriptions-item>
         <el-descriptions-item label="课堂状态">{{
-          statusLabel(inspectedLesson.status)
+          labelFor(inspectedLesson)
         }}</el-descriptions-item>
       </el-descriptions>
+      <div class="rule-actions">
+        <p v-if="!canEdit">本学期由管理员统一调课，请联系管理员。</p>
+        <p v-else-if="!canAdjust">本次已到上课时间或不再待上课，不能调整本次，原记录保留。</p>
+        <template v-if="canEdit">
+          <p v-if="!inspectedLesson.origin_entry_id">独立课次，未关联学期排课规则。</p>
+          <p v-else-if="!nextRule">
+            本学期该规则下没有可调整的后续课次。已单独调整的课次不参与批量变更。
+          </p>
+          <template v-else>
+            <p>
+              从 {{ nextRule.lesson_date }}（第
+              {{ weekOf(nextRule.lesson_date) }} 周）起，可修改本学期后续安排。
+            </p>
+            <el-button type="primary" @click="editRule(nextRule)">调整后续课程</el-button>
+          </template>
+        </template>
+        <el-button
+          v-if="administrator"
+          @click="
+            detailOpen = false;
+            publishedOpen = true;
+          "
+          >编辑学期排课规则</el-button
+        >
+      </div>
       <h3>调课记录</h3>
       <p v-if="historyError">记录暂时无法读取。</p>
       <p v-else-if="!changes.length">暂无调整记录</p>
@@ -784,7 +855,7 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
     </template>
     <template #footer>
       <el-button @click="detailOpen = false">关闭</el-button>
-      <el-button v-if="canAdjust && inspectedLesson" @click="adjust(inspectedLesson)">{{
+      <el-button v-if="inspectedLesson" :disabled="!canAdjust" @click="adjust(inspectedLesson)">{{
         administrator ? '代调此课次' : '调整此课次'
       }}</el-button>
       <el-button
@@ -795,6 +866,30 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
       >
     </template>
   </el-drawer>
+  <el-drawer v-model="publishedOpen" title="已发布规则" size="min(640px, 96vw)">
+    <p>按排课来源分组，显示下一节可调整的课程。已单独调整的课次不计入。</p>
+    <el-empty v-if="!published.size" description="暂无可调整的学期规则" />
+    <div v-for="rows in Array.from(published.values())" :key="rows[0].id" class="published-row">
+      <div>
+        <b>{{ rows[0].class_name }} · {{ rows[0].course_name }}</b>
+        <p>
+          {{ rows[0].lesson_date }} · {{ rows[0].period_label }} · {{ rows[0].room_name }} ·
+          {{ rows[0].teacher_name }} · 余 {{ rows.length }} 节
+        </p>
+      </div>
+      <el-button @click="editRule(rows[0])">编辑规则</el-button>
+    </div>
+  </el-drawer>
+  <RuleEditor
+    v-if="editing"
+    :lesson="editing"
+    :rows="series(editing)"
+    :first="first"
+    :start="weekOf(editing.lesson_date)"
+    :teachers="administrator ? plan?.teachers : undefined"
+    @close="editing = null"
+    @saved="ruleSaved"
+  />
   <ImportDialog v-model="importOpen" kind="timetable" @imported="load" /><AdjustLessonDialog
     v-model="adjustOpen"
     :lesson="adjusted"
@@ -813,6 +908,23 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
 </template>
 
 <style scoped>
+.rule-actions {
+  margin: 16px 0 24px;
+  line-height: 1.65;
+}
+.rule-actions p,
+.published-row p {
+  margin: 8px 0;
+  color: var(--el-text-color-regular);
+}
+.published-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 16px 0;
+  gap: 12px;
+}
 .timetable-filter {
   width: 123px;
 }

@@ -134,6 +134,7 @@ export interface Seating {
   assignments: Assignment[];
 }
 export interface Lesson {
+  individually_adjusted?: number | boolean;
   origin_entry_id?: Identifier | null;
   id: Identifier;
   class_id: Identifier;

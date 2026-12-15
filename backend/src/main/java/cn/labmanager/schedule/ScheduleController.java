@@ -96,6 +96,12 @@ public class ScheduleController {
     return schedules.history(lessonId);
   }
 
+  @PostMapping("/timetable/rules/{entryId}")
+  public Object changeRule(@PathVariable long entryId, @RequestParam boolean preview,
+      @RequestBody Map<String,Object> body) {
+    return schedules.changeRule(entryId, body, preview);
+  }
+
   @PostMapping("/timetable/adjustments")
   public void adjustSet(@RequestParam boolean preview,
                         @RequestBody java.util.List<Map<String,Object>> changes) {

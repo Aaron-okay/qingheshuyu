@@ -709,10 +709,85 @@ public class ScheduleService {
             to.get("actual_room_id"):to.get("scheduled_room_id"));
     }
 
+    // Published weeks are materialized. Keep the original import and record the effective rule
+    // on each affected week; a separate manual adjustment always takes precedence.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Object changeRule(long entryId, Map<String,Object> body, boolean preview) {
+        var actor = access.user();
+        boolean admin = "admin".equals(actor.role());
+        if (!admin && !"teacher".equals(actor.role()))
+            throw new BusinessException(HttpStatus.FORBIDDEN,"无排课权限");
+        lockSchedule();
+        int from = integer(body,"fromWeek",1,54), weekday = integer(body,"weekday",1,7);
+        String pattern = choice(body,"pattern","all","odd","even");
+        long period = id(body.get("periodId")), room = id(body.get("roomId"));
+        String reason = "调整后续课程：" + text(body,"reason",230);
+        var term = database.one("""
+            SELECT t.id,t.first_week_monday FROM terms t JOIN classes c ON c.term_id=t.id
+            JOIN lesson_sessions l ON l.class_id=c.id WHERE l.origin_entry_id=?
+            AND c.status='active' AND t.status='active' LIMIT 1 FOR UPDATE
+            """,entryId);
+        if (!admin && "central".equals(mode(id(term.get("id")))))
+            throw new BusinessException("本学期由管理员统一调课");
+        var monday = LocalDate.parse(term.get("first_week_monday").toString());
+        var rows = database.list("""
+            SELECT l.id,l.version,l.class_id,l.teacher_id,l.lesson_date,l.period_id,
+                   COALESCE(l.actual_room_id,l.scheduled_room_id) room_id
+            FROM lesson_sessions l WHERE l.origin_entry_id=? AND l.status='scheduled'
+            AND l.scheduled_at>UTC_TIMESTAMP(3) AND NOT EXISTS (
+              SELECT 1 FROM timetable_adjustments a WHERE a.lesson_id=l.id AND a.status='applied'
+              AND JSON_EXTRACT(a.after_snapshot,'$.scheduleRule') IS NULL)
+            ORDER BY l.lesson_date,l.id FOR UPDATE
+            """,entryId);
+        var targets = new ArrayList<Map<String,Object>>();
+        var dates = new HashSet<LocalDate>();
+        for (var row : rows) {
+            long owner = id(row.get("teacher_id"));
+            if (!admin && owner != actor.id()) continue;
+            LocalDate date = LocalDate.parse(row.get("lesson_date").toString());
+            int week = (int) java.time.temporal.ChronoUnit.WEEKS.between(monday,date)+1;
+            if (week < from || ("odd".equals(pattern) && week%2==0)
+                    || ("even".equals(pattern) && week%2!=0)) continue;
+            long teacher = body.get("teacherId")==null ? owner : id(body.get("teacherId"));
+            if (teacher != owner) {
+                if (!admin) throw new BusinessException(HttpStatus.FORBIDDEN,"只有管理员能更换教师");
+                database.one("""
+                    SELECT u.id FROM users u JOIN teacher_classes t ON t.user_id=u.id
+                    WHERE t.class_id=? AND u.id=? AND u.status='active' AND u.role='teacher' FOR UPDATE
+                    """, row.get("class_id"),teacher);
+            }
+            var target = monday.plusWeeks(week-1).plusDays(weekday-1);
+            if (!dates.add(target)) throw new BusinessException("同一周存在多个课次，请单独调整");
+            if (date.equals(target) && String.valueOf(period).equals(String.valueOf(row.get("period_id")))
+                    && String.valueOf(room).equals(String.valueOf(row.get("room_id"))) && teacher==owner) continue;
+            targets.add(fields("lessonId",row.get("id"),"version",row.get("version"),"week",week,
+                    "oldDate",date.toString(),"date",target.toString(),"periodId",period,"roomId",room,
+                    "teacherId",teacher,"type","move","reason",reason,"fromWeek",from,"pattern",pattern));
+        }
+        if (targets.isEmpty()) throw new BusinessException("没有需要变更的未来课次，请检查生效周、单双周和目标安排");
+        String token = digest(entryId+":"+database.json(targets));
+        if (!preview && !token.equals(text(body,"confirmation",64)))
+            throw new BusinessException("课表已变化，请重新预览");
+        for (var change : targets) {
+            var request = new LinkedHashMap<>(change);
+            request.put("idempotencyKey",UUID.randomUUID().toString());
+            try {
+                adjustOne(id(change.get("lessonId")),request,preview,0,change);
+            } catch (BusinessException e) {
+                throw new BusinessException(e.getStatus(),"第"+change.get("week")+"周（"+change.get("date")+"）："+e.getMessage());
+            }
+        }
+        return fields("confirmation",token,"targets",targets);
+    }
+
     private void adjustOne(long lessonId, Map<String,Object> body, boolean preview) {
         adjustOne(lessonId,body,preview,0);
     }
     private void adjustOne(long lessonId, Map<String,Object> body, boolean preview,long exchangeId) {
+        adjustOne(lessonId,body,preview,exchangeId,null);
+    }
+    private void adjustOne(long lessonId, Map<String,Object> body, boolean preview,long exchangeId,
+                           Map<String,Object> rule) {
         CurrentUser actor = access.user();
         Map<String, Object> observed = lessons.accessible(lessonId, false);
         if (!actor.role().equals("admin") && id(observed.get("teacher_id")) != actor.id())
@@ -762,7 +837,7 @@ public class ScheduleService {
                     end = utc(date, period.get("ends_at"));
             if (start.isBefore(LocalDateTime.now(ZoneOffset.UTC)))
                 throw new BusinessException("不能调到过去的时间");
-            long teacherId = id(lesson.get("teacher_id"));
+            long teacherId = rule == null ? id(lesson.get("teacher_id")) : id(rule.get("teacherId"));
             try {
                 conflictExcept(lessonId, classId, teacherId, roomId, start, end,exchangeId);
             } catch (BusinessException ex) {
@@ -789,7 +864,7 @@ public class ScheduleService {
             if (preview) return;
             database.execute(
                     "UPDATE lesson_sessions SET"
-                        + " lesson_date=?,period_id=?,scheduled_at=?,scheduled_ends_at=?,scheduled_room_id=?,actual_room_id=?,venue=?,version=version+1"
+                        + " lesson_date=?,period_id=?,scheduled_at=?,scheduled_ends_at=?,scheduled_room_id=?,actual_room_id=?,venue=?,teacher_id=?,version=version+1"
                         + " WHERE id=?",
                     date,
                     period.get("id"),
@@ -798,9 +873,11 @@ public class ScheduleService {
                     roomId,
                     roomId,
                     room.get("kind"),
+                    teacherId,
                     lessonId);
         }
-        Map<String, Object> after = lessons.accessible(lessonId, false);
+        Map<String, Object> after = new LinkedHashMap<>(lessons.accessible(lessonId, false));
+        if (rule != null) after.put("scheduleRule",rule);
         database.insert(
                 "timetable_adjustments",
                 fields(

@@ -64,6 +64,69 @@ class AdminPlanningTest {
   }
 
   @Test
+  void futureRuleRequiresPreviewAndRespectsEffectiveWeekAndParity() {
+    var input =
+        new HashMap<String, Object>(
+            Map.of(
+                "fromWeek",
+                2,
+                "weekday",
+                2,
+                "pattern",
+                "odd",
+                "periodId",
+                "2",
+                "roomId",
+                "3",
+                "reason",
+                "校历调整"));
+    var rows = new ArrayList<Map<String, Object>>();
+    for (int i = 1; i <= 3; i++) {
+      rows.add(
+          Map.of(
+              "id",
+              "" + i,
+              "class_id",
+              "4",
+              "teacher_id",
+              "7",
+              "lesson_date",
+              java.time.LocalDate.parse("2099-01-06").plusWeeks(i - 1).toString(),
+              "version",
+              1));
+    }
+    when(db.list(contains("l.origin_entry_id=?"), eq(8L))).thenReturn(rows);
+    when(db.json(any())).thenAnswer(inv -> inv.getArgument(0).toString());
+    when(lessons.accessible(eq(3L), anyBoolean()))
+        .thenReturn(
+            Map.of(
+                "teacher_id",
+                "7",
+                "class_id",
+                "4",
+                "course_id",
+                "2",
+                "status",
+                "scheduled",
+                "scheduled_at",
+                "2099-01-20T07:00:00Z",
+                "version",
+                1));
+    var preview = (Map<?, ?>) service.changeRule(8, input, true);
+    assertEquals(1, ((List<?>) preview.get("targets")).size());
+    verify(db, never()).insert(anyString(), anyMap());
+    input.put("confirmation", preview.get("confirmation"));
+    input.put("weekday", 3);
+    assertThrows(BusinessException.class, () -> service.changeRule(8, input, false));
+    input.put("weekday", 2);
+    service.changeRule(8, input, false);
+    verify(db)
+        .insert(
+            eq("timetable_adjustments"),
+            argThat(m -> m.get("after_snapshot").toString().contains("scheduleRule")));
+  }
+
+  @Test
   void validatesAssignmentAndRejectsStaleDraft() {
     var stale =
         assertThrows(
