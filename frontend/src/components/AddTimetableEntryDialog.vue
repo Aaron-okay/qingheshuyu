@@ -5,8 +5,11 @@ import { appState, selectedTerm, termClasses, termPeriods } from '../store';
 import { randomUuid } from '../utils';
 
 const open = defineModel<boolean>({ required: true });
+import type { Grant, PlanRow } from '../planning';
 import type { Lesson } from '../types';
 const props = defineProps<{
+  teachers?: Grant[];
+  append?: (row: PlanRow) => Promise<boolean>;
   week: number;
   seed?: { weekday: number; periodNo: number; lesson?: Lesson };
   daysOff: Record<string, string>;
@@ -55,6 +58,17 @@ const form = reactive({
   weekPattern: 'all',
 });
 const busy = ref(false);
+const instructor = ref('');
+const grants = computed(
+  () =>
+    props.teachers?.filter(
+      (t) => t.class_id === termClasses.value.find((cl) => cl.code === form.classCode)?.id,
+    ) || [],
+);
+watch(grants, (list) => {
+  if (!list.some((t) => t.username === instructor.value))
+    instructor.value = list.length === 1 ? list[0].username : '';
+});
 const key = ref('');
 const maxWeek = computed(() => {
   const term = selectedTerm.value;
@@ -72,6 +86,7 @@ const selectedPeriod = computed(() =>
 );
 const canSave = computed(
   () =>
+    (!props.append || grants.value.some((t) => t.username === instructor.value)) &&
     planned.value.length > 0 &&
     form.classCode &&
     form.courseCode &&
@@ -94,6 +109,8 @@ watch(open, (visible) => {
     endWeek: currentWeek,
     weekPattern: 'all',
   });
+  instructor.value =
+    props.teachers?.find((t) => t.id === props.seed?.lesson?.teacher_id)?.username || '';
   custom.value = false;
   chosen.value = [];
   if (props.seed) {
@@ -113,6 +130,17 @@ async function save() {
   if (!canSave.value || busy.value) return;
   busy.value = true;
   try {
+    if (props.append) {
+      if (
+        await props.append({
+          ...form,
+          teacherUsername: instructor.value,
+          selectedWeeks: planned.value.map((v) => v.w),
+        })
+      )
+        open.value = false;
+      return;
+    }
     const saved = await runAction(
       () =>
         request('/timetable/entries', 'POST', {
@@ -136,14 +164,16 @@ async function save() {
 <template>
   <el-dialog
     v-model="open"
-    title="添加我的课次"
+    :title="append ? '新增学期排课' : '添加我的课次'"
+    append-to-body
     width="590"
     :close-on-click-modal="false"
     :close-on-press-escape="!busy"
     :show-close="!busy"
   >
     <div class="schedule-entry-note">
-      <strong>授课教师：{{ appState.user?.displayName }}</strong>
+      <strong v-if="append">先选择班级，再指定任课教师。加入草稿后统一发布。</strong
+      ><strong v-else>授课教师：{{ appState.user?.displayName }}</strong>
       <span>按管理员设置的作息排课，不会替换已有课表。</span>
     </div>
     <el-form label-position="top" :disabled="busy" @submit.prevent="save">
@@ -163,6 +193,20 @@ async function save() {
             />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="append" label="任课教师"
+          ><el-select
+            v-model="instructor"
+            aria-label="任课教师"
+            filterable
+            :placeholder="
+              !form.classCode ? '请先选择班级' : grants.length ? '选择教师' : '请先为教师分配该班级'
+            "
+            ><el-option
+              v-for="t in grants"
+              :key="t.id"
+              :label="t.display_name + ' · ' + t.username"
+              :value="t.username" /></el-select
+        ></el-form-item>
         <el-form-item label="课程">
           <el-select v-model="form.courseCode" filterable placeholder="选择课程" aria-label="课程">
             <el-option
@@ -249,9 +293,9 @@ async function save() {
       <p class="muted">保存时校验教师、班级和地点冲突，已有相同课次不重复添加。</p>
       <div class="schedule-entry-actions">
         <el-button :disabled="busy" @click="open = false">取消</el-button>
-        <el-button type="primary" native-type="submit" :disabled="!canSave" :loading="busy"
-          >保存课次</el-button
-        >
+        <el-button type="primary" native-type="submit" :disabled="!canSave" :loading="busy">{{
+          append ? '加入草稿' : '保存课次'
+        }}</el-button>
       </div>
     </el-form>
   </el-dialog>

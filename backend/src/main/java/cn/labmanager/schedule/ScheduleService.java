@@ -89,12 +89,17 @@ public class ScheduleService {
             long roomId,
             LocalDateTime start,
             LocalDateTime end) {
+        conflictExcept(lessonId,classId,teacherId,roomId,start,end,0);
+    }
+
+    private void conflictExcept(long lessonId,long classId,long teacherId,long roomId,
+                                LocalDateTime start, LocalDateTime end,long exchangeId) {
         var collision = database.list(
-                        "SELECT class_id,teacher_id FROM lesson_sessions WHERE id<>? AND status<>'cancelled'"
+                        "SELECT class_id,teacher_id FROM lesson_sessions WHERE id<>? AND id<>? AND status<>'cancelled'"
                                 + " AND scheduled_at<? AND scheduled_ends_at>? AND (class_id=? OR"
                                 + " teacher_id=? OR COALESCE(actual_room_id,scheduled_room_id)=?)"
                                 + " ORDER BY (teacher_id=?) DESC,(class_id=?) DESC,id LIMIT 1",
-                        lessonId,
+                        lessonId, exchangeId,
                         end,
                         start,
                         classId,
@@ -240,13 +245,103 @@ public class ScheduleService {
         return "schedule.days-off." + termId;
     }
 
+    private String mode(long term) {
+        var rows = database.list("SELECT value FROM system_settings WHERE setting_key=?", "schedule.mode." + term);
+        return rows.isEmpty() ? "mixed" : database.parse(rows.get(0).get("value").toString()).toString();
+    }
+
+    private String draftKey(long term) {
+        return "schedule.draft." + term + "." + access.user().id();
+    }
+
+    private Map<String,Object> draft(long term) {
+        var found = database.list("SELECT version,value FROM system_settings WHERE setting_key=?",draftKey(term));
+        if (found.isEmpty()) return fields("version",0,"rows",List.of());
+        var row = found.get(0);
+        return fields("version",row.get("version"),"rows",database.parse(row.get("value").toString()));
+    }
+
+    public Map<String,Object> planning(long term) {
+        var actor=access.user();
+        if (actor.role().equals("teacher")) return fields("mode",mode(term));
+        access.administrator();
+        var grants = database.list("""
+            SELECT DISTINCT u.id,u.username,u.display_name,t.class_id
+            FROM teacher_classes t JOIN users u ON u.id=t.user_id
+            JOIN classes c ON c.id=t.class_id
+            WHERE c.term_id=? AND c.status='active' AND u.role='teacher' AND u.status='active'
+            ORDER BY u.display_name,u.id,t.class_id
+            """,term);
+        return fields("mode",mode(term),"teachers",grants,"draft",draft(term));
+    }
+
+    private void setting(String key,Object value) {
+        database.execute("""
+            INSERT INTO system_settings(setting_key,value,updated_by,version) VALUES (?,?,?,1)
+            ON DUPLICATE KEY UPDATE value=VALUES(value),updated_by=VALUES(updated_by),version=version+1
+            """,key,database.json(value),access.user().id());
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Map<String,Object> plan(long term,Map<String,Object> body) {
+        access.administrator();
+        lockSchedule();
+        database.one("SELECT id FROM terms WHERE id=? AND status='active' FOR UPDATE",term);
+        String action=choice(body,"action","mode","save","preview","publish");
+        if (action.equals("mode")) {
+            String policy=choice(body,"mode","mixed","central","teacher");
+            setting("schedule.mode."+term,policy);
+            access.audit("schedule_mode","term",term);
+            return fields("mode",policy);
+        }
+        if ("teacher".equals(mode(term))) throw new BusinessException("自主排课模式下请由教师排课");
+        var current=draft(term);
+        int version=integer(body,"version",0,Integer.MAX_VALUE);
+        if (version!=((Number)current.get("version")).intValue())
+            throw new BusinessException(HttpStatus.CONFLICT,"草稿已变更，请刷新课表后重试");
+        if (action.equals("save")) {
+            if (!(body.get("rows") instanceof List<?> rows) || rows.size()>500 ||
+                    rows.stream().anyMatch(r -> !(r instanceof Map<?,?>)) || database.json(rows).length()>500000)
+                throw new BusinessException("草稿最多 500 行，请检查文件");
+            setting(draftKey(term),rows);
+            return draft(term);
+        }
+        boolean preview=action.equals("preview");
+        var result=saveTimetable(fields("termId",term,"rows",current.get("rows"),
+            "idempotencyKey","admin-plan-"+term+"-"+access.user().id()+"-"+version),false,true);
+        if (preview) {
+            // Run the very same conflict checks, including collisions between draft rows.
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        } else {
+            if (!digest(database.json(result)).equals(text(body,"confirmation",64)))
+                throw new BusinessException("排课结果已发生变化，请重新检查");
+            setting(draftKey(term),List.of());
+        }
+        return fields("summary",result,"confirmation",digest(database.json(result)));
+    }
+
+    private long assignedTeacher(long classId,String username) {
+        var grant = database.list("""
+            SELECT u.id FROM users u JOIN teacher_classes t ON t.user_id=u.id
+            WHERE t.class_id=? AND u.username=? AND u.status='active' AND u.role='teacher' FOR UPDATE
+            """,classId,username);
+        if (grant.size()!=1) throw new BusinessException("请选择已启用且已分配该班级的任课教师");
+        return id(grant.get(0).get("id"));
+    }
+
     private Map<String, Object> saveTimetable(Map<String, Object> body, boolean replace) {
+        return saveTimetable(body,replace,false);
+    }
+
+    private Map<String, Object> saveTimetable(Map<String, Object> body, boolean replace, boolean adminPlan) {
         CurrentUser actor = access.user();
-        if (!actor.role().equals("teacher"))
+        if (adminPlan) access.administrator();
+        else if (!actor.role().equals("teacher"))
             throw new BusinessException(HttpStatus.FORBIDDEN, "日常课表由授课教师添加或导入");
         long termId = id(body.get("termId"));
         String key = text(body, "idempotencyKey", 160);
         lockSchedule();
+        if (!adminPlan && "central".equals(mode(termId))) throw new BusinessException("本学期由管理员统一排课");
         String teacherScope = access.classFilter("l.class_id");
         Map<String, Object> term =
                 database.one(
@@ -326,7 +421,7 @@ public class ScheduleService {
                 "UPDATE lesson_sessions l JOIN classes c ON c.id=l.class_id SET"
                         + " l.status='cancelled',l.version=l.version+1 WHERE c.term_id=? AND"
                         + " l.teacher_id=? AND " + teacherScope + " AND"
-                        + " l.origin_entry_id IS NOT NULL AND l.status='scheduled' AND"
+                        + " l.created_by=l.teacher_id AND l.origin_entry_id IS NOT NULL AND l.status='scheduled' AND"
                         + " l.scheduled_at>=? AND l.scheduled_at>? AND NOT EXISTS(SELECT 1 FROM timetable_adjustments"
                         + " adjustment WHERE adjustment.lesson_id=l.id AND"
                         + " adjustment.status='applied')",
@@ -378,7 +473,8 @@ public class ScheduleService {
                                 periodNo);
                 long teacherId = actor.id();
                 String teacherUsername = optionalText(row, "teacherUsername", 80);
-                if (teacherUsername != null && !teacherUsername.equals(actor.username()))
+                if (adminPlan) teacherId = assignedTeacher(classId,text(row,"teacherUsername",80));
+                else if (teacherUsername != null && !teacherUsername.equals(actor.username()))
                     throw new BusinessException(HttpStatus.FORBIDDEN, "只能为当前登录教师排课，请清除旧模板中的其他教师账号");
                 String stableKey = classId + "-" + courseId + "-" + weekday + "-" + periodNo;
                 if (!seenEntries.add(stableKey)) throw new BusinessException("同一个班级、课程和节次不能在一批内重复");
@@ -430,7 +526,7 @@ public class ScheduleService {
                     if (!start.isAfter(now)) continue;
                     candidates++;
                     if (daysOff.containsKey(date.toString())) {
-                        if (!replace) throw new BusinessException(date + " 是学校停课日，请选择其他日期");
+                        if (!replace && !adminPlan) throw new BusinessException(date + " 是学校停课日，请选择其他日期");
                         skippedDaysOff++;
                         continue;
                     }
@@ -499,6 +595,7 @@ public class ScheduleService {
                         "课表第 " + (rowIndex + 2) + " 行：" + exception.getMessage() + "；本次导入未保存");
             }
         }
+        if (adminPlan && created == 0) throw new BusinessException("没有可新增的课次，请检查重复、日期和停课安排");
         if (replace && created + kept == 0)
             throw new BusinessException("文件中没有可安排的未开始课次，本次未替换原课表");
         if (replace) database.execute(
@@ -521,7 +618,10 @@ public class ScheduleService {
                 affected.putIfAbsent(pair.get("class_id") + ":" + pair.get("course_id"),
                         new long[] {id(pair.get("class_id")), id(pair.get("course_id"))});
         }
-        for (var pair : affected.values()) reconcileTeacherSchedule(actor.id(), pair[0], pair[1]);
+        for (var pair : affected.values()) {
+            if (adminPlan) venues.reconcile(pair[0],pair[1]);
+            else reconcileTeacherSchedule(actor.id(), pair[0], pair[1]);
+        }
         access.audit(replace ? "import" : "append", "timetable", versionId);
         return summary;
     }
@@ -582,7 +682,37 @@ public class ScheduleService {
         }
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void swap(long term, Map<String,Object> body) {
+        access.administrator();
+        lockSchedule();
+        long first = id(body.get("first")), second = id(body.get("second"));
+        if (first==second) throw new BusinessException("请选择两节不同的课");
+        var x = lessons.accessible(first,true);
+        var y = lessons.accessible(second,true);
+        for (var lesson: List.of(x,y)) {
+            if (!"scheduled".equals(lesson.get("status")) || lesson.get("period_id")==null ||
+                    database.count("SELECT COUNT(*) FROM classes c JOIN terms t ON t.id=c.term_id WHERE c.id=? AND t.id=? AND t.status='active'", lesson.get("class_id"),term)!=1)
+                throw new BusinessException("只能交换同一启用学期的未开始常规课次");
+        }
+        if (x.get("scheduled_at").equals(y.get("scheduled_at")))
+            throw new BusinessException("请选择不同时间的课次");
+        String reason="交换课次："+text(body,"reason",230);
+        adjustOne(first,swapTarget(body,"firstVersion",y,reason),false,second);
+        adjustOne(second,swapTarget(body,"secondVersion",x,reason),false,0);
+    }
+
+    private Map<String,Object> swapTarget(Map<String,Object> body,String key,Map<String,Object> to,String reason) {
+        return fields("version",body.get(key),"reason",reason,"type","move",
+            "idempotencyKey",UUID.randomUUID().toString(),"date",to.get("lesson_date").toString(),
+            "periodId",to.get("period_id"),"roomId",to.get("actual_room_id")!=null ?
+            to.get("actual_room_id"):to.get("scheduled_room_id"));
+    }
+
     private void adjustOne(long lessonId, Map<String,Object> body, boolean preview) {
+        adjustOne(lessonId,body,preview,0);
+    }
+    private void adjustOne(long lessonId, Map<String,Object> body, boolean preview,long exchangeId) {
         CurrentUser actor = access.user();
         Map<String, Object> observed = lessons.accessible(lessonId, false);
         if (!actor.role().equals("admin") && id(observed.get("teacher_id")) != actor.id())
@@ -594,6 +724,8 @@ public class ScheduleService {
                 database.one(
                         "SELECT id,starts_on,ends_on FROM terms WHERE id=? FOR UPDATE",
                         schoolClass.get("term_id"));
+        if (!actor.role().equals("admin") && "central".equals(mode(id(term.get("id")))))
+            throw new BusinessException("本学期由管理员统一调课");
         database.one("SELECT id FROM classes WHERE id=? FOR UPDATE", classId);
         Map<String, Object> lesson = lessons.accessible(lessonId, true);
         if (!lesson.get("status").equals("scheduled") ||
@@ -632,7 +764,7 @@ public class ScheduleService {
                 throw new BusinessException("不能调到过去的时间");
             long teacherId = id(lesson.get("teacher_id"));
             try {
-                conflict(lessonId, classId, teacherId, roomId, start, end);
+                conflictExcept(lessonId, classId, teacherId, roomId, start, end,exchangeId);
             } catch (BusinessException ex) {
                 if (!preview || ex.getStatus() != HttpStatus.CONFLICT) throw ex;
                 List<String> available = new ArrayList<>();

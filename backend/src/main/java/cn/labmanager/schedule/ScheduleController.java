@@ -23,6 +23,21 @@ public class ScheduleController {
     this.lessons = lessons;
   }
 
+  @GetMapping("/timetable/planning/{termId}")
+  public Object planning(@PathVariable long termId) {
+    return schedules.planning(termId);
+  }
+
+  @PostMapping("/timetable/planning/{termId}")
+  public Object plan(@PathVariable long termId, @RequestBody Map<String,Object> body) {
+    return schedules.plan(termId,body);
+  }
+
+  @PostMapping("/timetable/planning/{termId}/swap")
+  public void swap(@PathVariable long termId, @RequestBody Map<String,Object> body) {
+    schedules.swap(termId,body);
+  }
+
   @GetMapping("/timetable")
   public Object timetable(@RequestParam long termId, @RequestParam String start, @RequestParam String end) {
     return lessons.timetable(start, end, termId);

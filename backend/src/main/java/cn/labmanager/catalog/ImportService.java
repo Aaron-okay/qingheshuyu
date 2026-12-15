@@ -203,7 +203,9 @@ public class ImportService {
     public byte[] template(
             String kind, List<Map<String, Object>> periods, Map<String, List<String>> options)
             throws IOException {
-        List<ImportDefinition.Column> columns = ImportDefinition.columns(kind);
+        List<ImportDefinition.Column> columns = new java.util.ArrayList<>(ImportDefinition.columns(kind));
+        if (kind.equals("timetable") && options.containsKey("teacherUsername"))
+            columns.add(new ImportDefinition.Column("teacherUsername","教师账号",true,"请选择已获该班授权的任课教师。"));
         try (Workbook workbook = new XSSFWorkbook();
                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Sheet data = workbook.createSheet("填写数据");
@@ -281,7 +283,7 @@ public class ImportService {
                 reference
                         .createRow(0)
                         .createCell(0)
-                        .setCellValue("本页无需填写。上下课时间由管理员统一设置，填写数据页只需选节次，授课教师为当前登录教师。");
+                        .setCellValue("本页无需填写。上下课时间由管理员统一设置，填写数据页只需选节次，管理员请填写教师账号，教师排课默认本人。");
                 if (periods.isEmpty())
                     reference
                             .createRow(1)

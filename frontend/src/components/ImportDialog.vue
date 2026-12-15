@@ -814,7 +814,7 @@ async function save(onlyValid = false) {
             />
           </div>
           <small
-            >只替换此日期起您本人尚未开始的课次；其他教师、已上课和已单独调课的记录保留。</small
+            >仅替换生效日起本人创建且尚未开始的常规课次。管理员安排、已调课及已上课的记录保留。</small
           >
         </div>
         <p class="muted">

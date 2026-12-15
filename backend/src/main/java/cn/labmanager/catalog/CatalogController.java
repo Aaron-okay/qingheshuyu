@@ -250,6 +250,14 @@ public class CatalogController {
             long teachingWeeks = ChronoUnit.DAYS.between(firstMonday, endsOn) / 7 + 1;
             int weekCount = (int) Math.min(54, Math.max(1, teachingWeeks));
             var weeks = IntStream.rangeClosed(1, weekCount).mapToObj(Integer::toString).toList();
+            if ("admin".equals(access.user().role())) {
+                options.put("teacherUsername", database.list("""
+                    SELECT DISTINCT u.display_name,u.username FROM users u
+                    JOIN teacher_classes tc ON tc.user_id=u.id JOIN classes c ON c.id=tc.class_id
+                    WHERE u.role='teacher' AND u.status='active' AND c.term_id=? AND c.status='active'
+                    ORDER BY u.display_name,u.username
+                    """,termId).stream().map(u->u.get("display_name")+"【账号："+u.get("username")+"】").toList());
+            }
             options.put("startWeek", weeks);
             options.put("endWeek", weeks);
         }

@@ -21,6 +21,24 @@ class ImportServiceTest {
     private final ImportService imports = new ImportService();
 
     @Test
+    void administratorTemplateRoundTripsTeacherWithoutChangingPersonalTemplate() throws Exception {
+        var options = Map.of("teacherUsername", List.of("陈老师【账号：teach01】"));
+        try (var book = WorkbookFactory.create(new ByteArrayInputStream(
+                        imports.template("timetable", List.of(), options)));
+                var personal = WorkbookFactory.create(new ByteArrayInputStream(imports.template("timetable")));
+                var output = new ByteArrayOutputStream()) {
+            var data = book.getSheetAt(0);
+            int col = personal.getSheetAt(0).getRow(0).getLastCellNum();
+            assertTrue(data.getRow(0).getCell(col).getStringCellValue().startsWith("教师账号"));
+            data.getRow(1).getCell(col).setCellValue("陈老师【账号：teach01】");
+            book.write(output);
+            var rows = imports.parse(new MockMultipartFile("file","课表.xlsx","",output.toByteArray()),
+                    "timetable",false);
+            assertEquals("teach01", rows.get(0).get("teacherUsername"));
+        }
+    }
+
+    @Test
     void keepsPhysicalRowsAndExportsOnlyTheFailedRowAsText() throws Exception {
         byte[] data;
         try (var workbook = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {

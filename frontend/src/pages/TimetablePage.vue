@@ -32,6 +32,32 @@ const router = useRouter(),
 const timetableTable = ref<HTMLTableElement | null>(null);
 const exporting = ref(false);
 const loaded = ref(false);
+import AdminSchedule from '../components/AdminSchedule.vue';
+import type { Planning } from '../planning';
+const planner = ref<InstanceType<typeof AdminSchedule>>();
+const plan = ref<Planning>();
+const canEdit = computed(
+  () => !!plan.value && (administrator.value || plan.value.mode !== 'central'),
+);
+const occupancy = ref(false);
+const selectedDay = ref('');
+const roomsAt = computed(() => {
+  const map = new Map<string, Lesson[]>();
+  for (const l of lessons.value) {
+    if (!l.room_id || l.status === 'cancelled' || l.lesson_date !== selectedDay.value) continue;
+    for (const p of termPeriods.value) {
+      const at = (v: string) => Date.parse(selectedDay.value + 'T' + v.slice(0, 5) + ':00+08:00');
+      if (
+        Date.parse(l.scheduled_at) < at(p.ends_at) &&
+        Date.parse(l.scheduled_ends_at) > at(p.starts_at)
+      ) {
+        const k = l.room_id + '-' + p.id;
+        map.set(k, [...(map.get(k) || []), l]);
+      }
+    }
+  }
+  return map;
+});
 const administrator = computed(() => appState.user?.role === 'admin');
 const teacherOptions = computed(() => [
   ...new Map(lessons.value.map((lesson) => [lesson.teacher_id, lesson.teacher_name])).entries(),
@@ -39,6 +65,8 @@ const teacherOptions = computed(() => [
 const timetableTitle = computed(() => (administrator.value ? '全校课表' : '我的课表'));
 const canSchedule = computed(
   () =>
+    canEdit.value &&
+    (!administrator.value || plan.value?.mode !== 'teacher') &&
     !!appState.termId &&
     termClasses.value.length > 0 &&
     termPeriods.value.length > 0 &&
@@ -46,6 +74,7 @@ const canSchedule = computed(
 );
 const canAdjust = computed(
   () =>
+    canEdit.value &&
     !!inspectedLesson.value &&
     inspectedLesson.value.status === 'scheduled' &&
     Date.parse(inspectedLesson.value.scheduled_at) > Date.now() &&
@@ -167,20 +196,15 @@ function tally(rows: Lesson[]) {
 }
 const seed = ref<{ weekday: number; periodNo: number; lesson?: Lesson }>();
 function createAt(day: string, periodNo: number, lesson?: Lesson) {
-  if (
-    !canSchedule.value ||
-    administrator.value ||
-    !inTerm(day) ||
-    daysOff.value[day] ||
-    day < dateString()
-  )
-    return;
+  if (!canSchedule.value || !inTerm(day) || daysOff.value[day] || day < dateString()) return;
   seed.value = { weekday: ((new Date(day).getUTCDay() + 6) % 7) + 1, periodNo, lesson };
-  addEntry.value = true;
+  if (administrator.value) planner.value?.start(seed.value);
+  else addEntry.value = true;
 }
 const dragged = ref<Lesson | null>(null),
   target = ref<{ date: string; periodId: string; roomId?: string }>();
 const movable = (l: Lesson) =>
+  canEdit.value &&
   l.status === 'scheduled' &&
   Date.parse(l.scheduled_at) > Date.now() &&
   (administrator.value || l.teacher_id === String(appState.user?.id));
@@ -188,7 +212,7 @@ function drop(e: DragEvent, date: string, periodId: string, no: number) {
   const l = dragged.value;
   dragged.value = null;
   if (!l || !movable(l) || !inTerm(date) || daysOff.value[date] || date < dateString()) return;
-  if (e.ctrlKey && !administrator.value) {
+  if (e.ctrlKey) {
     createAt(date, no, l);
     return;
   }
@@ -245,6 +269,7 @@ const cellLessons = (date: string, periodId: string) =>
 async function load() {
   const sequence = ++loadSequence;
   loaded.value = false;
+  plan.value = undefined;
   lessons.value = [];
   if (!appState.termId || !selectedTerm.value) {
     lessons.value = [];
@@ -255,7 +280,7 @@ async function load() {
     end = selectedTerm.value.ends_on;
   loading.value = true;
   await runAction(async () => {
-    const [response, schoolDaysOff] = await Promise.all([
+    const [response, schoolDaysOff, planning] = await Promise.all([
       Promise.all(
         Array.from(
           {
@@ -273,8 +298,10 @@ async function load() {
         ),
       ).then((groups) => groups.flat()),
       request<Record<string, string>>(`/terms/${appState.termId}/days-off`),
+      request<Planning>('/timetable/planning/' + appState.termId),
     ]);
     if (sequence === loadSequence) {
+      plan.value = planning;
       lessons.value = response;
       daysOff.value = schoolDaysOff;
       loaded.value = true;
@@ -348,7 +375,7 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
     :title="timetableTitle"
     :subtitle="
       administrator
-        ? '查看全校排课与机房占用。如需协调冲突，可在课次详情代调单次。'
+        ? '点击「学期排课」新增或导入课表。拖动未来课次到另一节课上可交换时间和地点。'
         : '查看和安排自己的课次。上下课时间以管理员设置的作息为准。'
     "
     ><el-button
@@ -376,9 +403,58 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
         addEntry = true;
       "
       >添加课次</el-button
-    ></PageHeading
-  >
+    ><AdminSchedule
+      v-if="administrator && plan"
+      ref="planner"
+      :key="appState.termId"
+      :plan="plan"
+      :week="week"
+      :days-off="daysOff"
+      :lessons="lessons"
+      @draft="plan.draft = $event"
+      @mode="plan.mode = $event"
+      @saved="load"
+    />
+  </PageHeading>
+  <el-alert
+    v-if="!administrator && plan?.mode === 'central'"
+    type="info"
+    :closable="false"
+    title="本学期由管理员统一排课，如需调整请联系管理员。"
+  />
   <div class="term-bar">
+    <el-button
+      v-if="administrator"
+      @click="
+        selectedDay = days.find((d) => d.date === dateString())?.date || days[0].date;
+        occupancy = true;
+      "
+      >机房占用</el-button
+    >
+    <el-drawer v-model="occupancy" title="机房占用 · 按本学期课表统计" size="min(920px,96vw)">
+      <el-select v-model="selectedDay" aria-label="占用日期"
+        ><el-option
+          v-for="day in days"
+          :key="day.date"
+          :label="day.label + ' ' + day.date"
+          :value="day.date"
+      /></el-select>
+      <p v-if="daysOff[selectedDay]">停课：{{ daysOff[selectedDay] }}</p>
+      <el-table :data="appState.catalogs.rooms.filter((r) => r.kind === 'lab')"
+        ><el-table-column label="机房" prop="name" fixed width="136" /><el-table-column
+          v-for="p in termPeriods"
+          :key="p.id"
+          :label="p.label"
+          min-width="125"
+          ><template #default="{ row }"
+            ><span v-if="!roomsAt.has(row.id + '-' + p.id)">未排课</span>
+            <div v-for="l in roomsAt.get(row.id + '-' + p.id)" :key="l.id">
+              {{ l.class_name }} · {{ l.teacher_name }}
+            </div></template
+          ></el-table-column
+        ></el-table
+      >
+    </el-drawer>
     <div class="view-tabs" role="group" aria-label="课表视图">
       <button
         v-for="tab in ['week', 'month', 'term'] as const"
@@ -577,7 +653,6 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
           >
             <button
               v-if="
-                !administrator &&
                 canSchedule &&
                 inTerm(day.date) &&
                 !daysOff[day.date] &&
@@ -601,6 +676,20 @@ function adjust(lesson: Lesson, to?: { date: string; periodId: string; roomId?: 
               @dragstart="
                 dragged = lesson;
                 $event.dataTransfer?.setData('text/plain', lesson.id);
+              "
+              @drop="
+                if (
+                  administrator &&
+                  dragged &&
+                  dragged.id !== lesson.id &&
+                  movable(lesson) &&
+                  !$event.ctrlKey
+                ) {
+                  $event.stopPropagation();
+                  $event.preventDefault();
+                  planner?.swap(dragged, lesson);
+                  dragged = null;
+                }
               "
               @dragend="dragged = null"
               :aria-label="`${day.label} ${period.label} ${lesson.class_name} ${lesson.course_name}，查看课次详情`"
