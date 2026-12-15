@@ -5,7 +5,44 @@ import { appState, selectedTerm, termClasses, termPeriods } from '../store';
 import { randomUuid } from '../utils';
 
 const open = defineModel<boolean>({ required: true });
-const props = defineProps<{ week: number }>();
+import type { Lesson } from '../types';
+const props = defineProps<{
+  week: number;
+  seed?: { weekday: number; periodNo: number; lesson?: Lesson };
+  daysOff: Record<string, string>;
+}>();
+const chosen = ref<number[]>([]);
+const custom = ref(false);
+const candidates = computed(() => {
+  const term = selectedTerm.value;
+  if (!term) return [];
+  return Array.from({ length: maxWeek.value }, (_, i) => i + 1)
+    .filter(
+      (w) =>
+        w >= form.startWeek &&
+        w <= form.endWeek &&
+        (form.weekPattern === 'all' || (form.weekPattern === 'odd' ? w % 2 === 1 : w % 2 === 0)),
+    )
+    .map((w) => {
+      const date = new Date(
+        Date.parse(term.first_week_monday) + ((w - 1) * 7 + form.weekday - 1) * 86400000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      const closed =
+        date < term.starts_on ||
+        date > term.ends_on ||
+        !!props.daysOff[date] ||
+        Date.parse(
+          date + 'T' + (selectedPeriod.value?.starts_at.slice(0, 5) || '00:00') + ':00+08:00',
+        ) <= Date.now();
+      return { w, date, closed };
+    });
+});
+const planned = computed(() =>
+  candidates.value.filter((v) => !v.closed && (!custom.value || chosen.value.includes(v.w))),
+);
+
 const emit = defineEmits<{ saved: [] }>();
 const form = reactive({
   classCode: '',
@@ -35,6 +72,7 @@ const selectedPeriod = computed(() =>
 );
 const canSave = computed(
   () =>
+    planned.value.length > 0 &&
     form.classCode &&
     form.courseCode &&
     form.roomCode &&
@@ -56,6 +94,18 @@ watch(open, (visible) => {
     endWeek: currentWeek,
     weekPattern: 'all',
   });
+  custom.value = false;
+  chosen.value = [];
+  if (props.seed) {
+    form.weekday = props.seed.weekday;
+    form.periodNo = props.seed.periodNo;
+    const old = props.seed.lesson;
+    if (old) {
+      form.classCode = termClasses.value.find((x) => x.id === old.class_id)?.code || '';
+      form.courseCode = appState.catalogs.courses.find((x) => x.id === old.course_id)?.code || '';
+      form.roomCode = appState.catalogs.rooms.find((x) => x.id === old.room_id)?.code || '';
+    }
+  }
   key.value = randomUuid();
 });
 
@@ -67,6 +117,7 @@ async function save() {
       () =>
         request('/timetable/entries', 'POST', {
           ...form,
+          selectedWeeks: planned.value.map((v) => v.w),
           termId: appState.termId,
           idempotencyKey: key.value,
         }),
@@ -125,7 +176,7 @@ async function save() {
         <el-form-item label="星期">
           <el-select v-model="form.weekday" aria-label="星期">
             <el-option
-              v-for="(label, index) in ['周一', '周二', '周三', '周四', '周五']"
+              v-for="(label, index) in ['周一', '周二', '周三', '周四', '周五', '周六', '周日']"
               :key="label"
               :label="label"
               :value="index + 1"
@@ -176,7 +227,26 @@ async function save() {
             aria-label="结束周"
         /></el-form-item>
       </div>
-      <p class="muted">保存时检查教师、班级和地点冲突；同一周只排一次。</p>
+      <el-checkbox
+        v-model="custom"
+        @change="chosen = candidates.filter((v) => !v.closed).map((v) => v.w)"
+        >指定教学周</el-checkbox
+      >
+      <el-checkbox-group v-if="custom" v-model="chosen"
+        ><el-checkbox
+          v-for="v in candidates"
+          :key="v.w"
+          :value="v.w"
+          :disabled="v.closed"
+          :title="v.date"
+          >第{{ v.w }}周</el-checkbox
+        ></el-checkbox-group
+      >
+      <div class="schedule-entry-note">
+        <strong>计划排入 {{ planned.length }} 节 · 已排除过去时间、停课日及学期外日期</strong
+        ><span>{{ planned.map((v) => v.date.slice(5)).join('、') }}</span>
+      </div>
+      <p class="muted">保存时校验教师、班级和地点冲突，已有相同课次不重复添加。</p>
       <div class="schedule-entry-actions">
         <el-button :disabled="busy" @click="open = false">取消</el-button>
         <el-button type="primary" native-type="submit" :disabled="!canSave" :loading="busy"

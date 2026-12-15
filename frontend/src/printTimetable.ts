@@ -34,6 +34,7 @@ export function printTimetable(table: HTMLTableElement, title: string, details: 
   const summary = printDocument.createElement('p');
   summary.textContent = details;
   const printTable = printDocument.importNode(table, true);
+  printTable.querySelectorAll('.slot-add').forEach((item) => item.remove());
   printTable.querySelectorAll('button').forEach((event) => {
     const cell = printDocument.createElement('div');
     cell.className = 'timetable-event';

@@ -110,7 +110,7 @@ const destination = computed(() =>
       '当前班级'
     : selectedTerm.value?.name || '当前学期',
 );
-const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五'];
+const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五','星期六','星期日'];
 const weekPatterns = [
   { label: '每周', value: 'all' },
   { label: '单周', value: 'odd' },
@@ -144,7 +144,7 @@ const rowIssues = computed(() =>
         if (matches.length !== 1) add(column.label, '请从已有选项重新选择');
       }
     }
-    if (row.weekday && !/^[1-5]$/.test(row.weekday)) add('星期', '只安排周一至周五');
+    if (row.weekday && !/^[1-7]$/.test(row.weekday)) add('星期', '请选择周一至周日');
     if (
       row.periodNo &&
       !termPeriods.value.some((period) => String(period.period_no) === row.periodNo)

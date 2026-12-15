@@ -209,9 +209,8 @@ public class ScheduleService {
         var term = database.one("SELECT starts_on,ends_on FROM terms WHERE id=? AND status='active' FOR UPDATE", termId);
         if (date.isBefore(LocalDate.now(SCHOOL_ZONE)) ||
                 date.isBefore(LocalDate.parse(term.get("starts_on").toString())) ||
-                date.isAfter(LocalDate.parse(term.get("ends_on").toString())) ||
-                date.getDayOfWeek().getValue() > 5)
-            throw new BusinessException("请选择学期内尚未过去的周一至周五");
+                date.isAfter(LocalDate.parse(term.get("ends_on").toString())))
+            throw new BusinessException("请选择学期内尚未过去的日期");
         if (!(body.get("dayOff") instanceof Boolean cancel))
             throw new BusinessException("请选择设置停课或恢复排课");
         var dates = daysOff(termId);
@@ -356,7 +355,7 @@ public class ScheduleService {
                                         byNameOrCode("rooms", text(row, "roomCode", 80), termId)
                                                 .get("id"));
                 access.classAccess(classId);
-                int weekday = integer(row, "weekday", 1, 5),
+                int weekday = integer(row, "weekday", 1, 7),
                         periodNo = integer(row, "periodNo", 1, 16),
                         startWeek = integer(row, "startWeek", 1, 54),
                         endWeek = integer(row, "endWeek", startWeek, 54);
@@ -407,7 +406,19 @@ public class ScheduleService {
                                         period.get("id"),
                                         "room_id",
                                         roomId));
+                Set<Integer> chosen = null;
+                if (!replace && row.containsKey("selectedWeeks")) {
+                    if (!(row.get("selectedWeeks") instanceof List<?> weeks) || weeks.isEmpty() || weeks.size() > 54)
+                        throw new BusinessException("请指定教学周");
+                    chosen = new HashSet<>();
+                    for (Object n : weeks) {
+                        if (!(n instanceof Integer w) || w < startWeek || w > endWeek)
+                            throw new BusinessException("指定周次超出范围");
+                        chosen.add(w);
+                    }
+                }
                 for (int week = startWeek; week <= endWeek; week++) {
+                    if (chosen != null && !chosen.contains(week)) continue;
                     if ((pattern.equals("odd") && week % 2 == 0)
                             || (pattern.equals("even") && week % 2 == 1)) continue;
                     LocalDate date = firstMonday.plusWeeks(week - 1).plusDays(weekday - 1);
@@ -535,6 +546,43 @@ public class ScheduleService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void adjust(long lessonId, Map<String, Object> body) {
         lockSchedule();
+        adjustOne(lessonId, body, false);
+    }
+
+    public List<Map<String,Object>> history(long lessonId) {
+        var actor = access.user();
+        var lesson = lessons.accessible(lessonId, false);
+        if (!actor.role().equals("admin") && actor.id() != id(lesson.get("teacher_id")))
+            throw new BusinessException(HttpStatus.FORBIDDEN, "只能查看自己的调课记录");
+        return database.list("""
+                SELECT type, reason, created_at,
+                    JSON_UNQUOTE(JSON_EXTRACT(before_snapshot,'$.lesson_date')) old_date,
+                    JSON_UNQUOTE(JSON_EXTRACT(before_snapshot,'$.period_id')) old_period,
+                    COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(before_snapshot,'$.actual_room_id')),'null'),
+                    JSON_UNQUOTE(JSON_EXTRACT(before_snapshot,'$.scheduled_room_id'))) old_room,
+                    JSON_UNQUOTE(JSON_EXTRACT(after_snapshot,'$.lesson_date')) new_date
+                FROM timetable_adjustments WHERE lesson_id=? AND status='applied'
+                ORDER BY id DESC LIMIT 30
+                """, lessonId);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void adjustSet(List<Map<String,Object>> changes, boolean preview) {
+        if (changes == null || changes.isEmpty() || changes.size() > 54)
+            throw new BusinessException("一次调整限 1～54 节");
+        if (!preview) lockSchedule();
+        var seen = new HashSet<Long>();
+        var dates = new HashSet<String>();
+        for (var change : changes) {
+            long lessonId = id(change.get("lessonId"));
+            if (!seen.add(lessonId)) throw new BusinessException("重复课次");
+            if ("move".equals(change.get("type")) && !dates.add(text(change,"date",10)))
+                throw new BusinessException("批量调课的目标日期重复，请分开调整");
+            adjustOne(lessonId, change, preview);
+        }
+    }
+
+    private void adjustOne(long lessonId, Map<String,Object> body, boolean preview) {
         CurrentUser actor = access.user();
         Map<String, Object> observed = lessons.accessible(lessonId, false);
         if (!actor.role().equals("admin") && id(observed.get("teacher_id")) != actor.id())
@@ -556,13 +604,14 @@ public class ScheduleService {
             throw new BusinessException("课次已被修改，请刷新后重试");
         String reason = text(body, "reason", 255), type = choice(body, "type", "move", "cancel");
         String key = text(body, "idempotencyKey", 160);
+        if (preview && type.equals("cancel")) return;
         if (type.equals("cancel"))
             database.execute(
                     "UPDATE lesson_sessions SET status='cancelled',version=version+1 WHERE id=?",
                     lessonId);
         else {
             LocalDate date = LocalDate.parse(text(body, "date", 10));
-            if (date.getDayOfWeek().getValue() > 5) throw new BusinessException("请选择周一至周五");
+
             if (date.isBefore(LocalDate.parse(term.get("starts_on").toString()))
                     || date.isAfter(LocalDate.parse(term.get("ends_on").toString())))
                 throw new BusinessException("调课日期超出学期范围");
@@ -581,7 +630,31 @@ public class ScheduleService {
                     end = utc(date, period.get("ends_at"));
             if (start.isBefore(LocalDateTime.now(ZoneOffset.UTC)))
                 throw new BusinessException("不能调到过去的时间");
-            conflict(lessonId, classId, id(lesson.get("teacher_id")), roomId, start, end);
+            long teacherId = id(lesson.get("teacher_id"));
+            try {
+                conflict(lessonId, classId, teacherId, roomId, start, end);
+            } catch (BusinessException ex) {
+                if (!preview || ex.getStatus() != HttpStatus.CONFLICT) throw ex;
+                List<String> available = new ArrayList<>();
+                for (var slot : database.list(
+                        "SELECT label,starts_at,ends_at FROM time_periods WHERE term_id=? ORDER BY period_no",
+                        term.get("id"))) {
+                    var candidate = utc(date, slot.get("starts_at"));
+                    if (!candidate.isAfter(LocalDateTime.now(ZoneOffset.UTC)) || candidate.equals(start))
+                        continue;
+                    try {
+                        conflict(lessonId, classId, teacherId, roomId, candidate, utc(date, slot.get("ends_at")));
+                        available.add(slot.get("label").toString());
+                        if (available.size() == 3) break;
+                    } catch (BusinessException collision) {
+                        if (collision.getStatus() != HttpStatus.CONFLICT) throw collision;
+                    }
+                }
+                throw new BusinessException(ex.getStatus(), ex.getMessage() +
+                        (available.isEmpty() ? "。当天同地点暂无可选节次" :
+                         "。当天同地点可尝试：" + String.join("、", available) + "，调整后请重新检查全部课次"));
+            }
+            if (preview) return;
             database.execute(
                     "UPDATE lesson_sessions SET"
                         + " lesson_date=?,period_id=?,scheduled_at=?,scheduled_ends_at=?,scheduled_room_id=?,actual_room_id=?,venue=?,version=version+1"

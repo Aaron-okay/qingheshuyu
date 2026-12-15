@@ -29,7 +29,7 @@ public final class ImportDefinition {
                     List.of(
                             new Column("classCode", "班级", true, "填写已有班级的名称或编码。名称重复时请使用编码。"),
                             new Column("courseCode", "课程", true, "填写已有课程的名称或编码。"),
-                            new Column("weekday", "星期", true, "填写星期一至星期五，也支持数字 1～5。"),
+                            new Column("weekday", "星期", true, "填写星期一至星期日，也支持数字 1～7。"),
                             new Column(
                                     "periodNo",
                                     "节次",

@@ -58,7 +58,7 @@ public class LessonService {
         return database.list(
                 "SELECT"
                     + " l.id,l.class_id,l.course_id,l.teacher_id,COALESCE(l.actual_room_id,l.scheduled_room_id)"
-                    + " room_id,l.period_id,l.lesson_date,l.scheduled_at,l.scheduled_ends_at,l.status,l.venue,l.version,c.name"
+                    + " room_id,l.origin_entry_id,l.period_id,l.lesson_date,l.scheduled_at,l.scheduled_ends_at,l.status,l.venue,l.version,c.name"
                     + " class_name,course.name course_name,u.display_name teacher_name,room.name"
                     + " room_name,p.label period_label,r.result review_result FROM lesson_sessions"
                     + " l JOIN classes c ON c.id=l.class_id JOIN courses course ON"

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class TimetableExportService {
-  private static final List<String> WEEKDAYS = List.of("周一", "周二", "周三", "周四", "周五");
+  private static final List<String> WEEKDAYS = List.of("周一", "周二", "周三", "周四", "周五", "周六", "周日");
   private final Database database;
   private final LessonService lessons;
   private final AccessControl access;
@@ -51,9 +51,9 @@ public class TimetableExportService {
             .toList();
     LocalDate monday =
         LocalDate.parse(term.get("first_week_monday").toString()).plusWeeks(week - 1L);
-    LocalDate friday = monday.plusDays(4);
+    LocalDate sunday = monday.plusDays(6);
     var events =
-        lessons.timetable(monday.toString(), friday.toString(), termId).stream()
+        lessons.timetable(monday.toString(), sunday.toString(), termId).stream()
             .filter(lesson -> classIds.contains(lesson.get("class_id")))
             .filter(lesson -> classId == null || classId.toString().equals(lesson.get("class_id")))
             .filter(lesson -> teacherId == null || teacherId.toString().equals(lesson.get("teacher_id")))
@@ -71,7 +71,7 @@ public class TimetableExportService {
       print.setLandscape(true);
       print.setFitWidth((short) 1);
       print.setFitHeight((short) 1);
-      workbook.setPrintArea(0, 0, 5, 0, periods.size() + 1);
+      workbook.setPrintArea(0, 0, 7, 0, periods.size() + 1);
       sheet.setMargin(Sheet.LeftMargin, 0.28);
       sheet.setMargin(Sheet.RightMargin, 0.28);
       sheet.setMargin(Sheet.TopMargin, 0.28);
@@ -97,7 +97,7 @@ public class TimetableExportService {
       columnStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
       columnStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-      sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 5));
+      sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 7));
       var title = sheet.createRow(0);
       title.setHeightInPoints(35);
       write(
@@ -111,7 +111,7 @@ public class TimetableExportService {
               + "  |  "
               + monday
               + " — "
-              + friday,
+              + sunday,
           heading);
       var header = sheet.createRow(1);
       header.setHeightInPoints(32);

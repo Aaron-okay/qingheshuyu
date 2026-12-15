@@ -76,6 +76,17 @@ public class ScheduleController {
     return schedules.importTimetable(body);
   }
 
+  @GetMapping("/lessons/{lessonId}/adjustments")
+  public Object history(@PathVariable long lessonId) {
+    return schedules.history(lessonId);
+  }
+
+  @PostMapping("/timetable/adjustments")
+  public void adjustSet(@RequestParam boolean preview,
+                        @RequestBody java.util.List<Map<String,Object>> changes) {
+    schedules.adjustSet(changes, preview);
+  }
+
   @PostMapping("/lessons/{lessonId}/adjust")
   public void adjust(@PathVariable long lessonId, @RequestBody Map<String, Object> body) {
     schedules.adjust(lessonId, body);
