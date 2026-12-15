@@ -1,0 +1,251 @@
+[data-theme='cloud'] .app-shell.liquid-glass-shell {
+  --glass-ink: #102f31;
+  --glass-green: #006e62;
+  --glass-muted: #476265;
+  --brand: #007467;
+  --brand-soft: #ddf5ee;
+  --el-color-primary: var(--brand);
+  --el-color-primary-light-3: #208477;
+  --el-color-primary-light-9: #effaf8;
+  --el-color-primary-dark-2: #005448;
+  background: linear-gradient(120deg, #eef8f6, #edf7fb 70%, #dff3f4);
+}
+[data-theme='cloud'] .glass-rail .glass-liquid-pill {
+  background: #d6f2ec;
+}
+.glass-dashboard .cloud-day {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(350px, 1fr);
+  gap: 16px;
+  margin: 16px 0;
+}
+.cloud-day .glass-panels {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+.cloud-day :is(.glass-prep, .glass-schedule, .glass-lesson),
+.glass-dashboard .qh-quick {
+  background: white;
+  border: 1px solid #d2e3e3;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #26484505;
+  min-height: 0;
+  margin: 0;
+}
+.cloud-day .glass-lesson {
+  background:
+    linear-gradient(90deg, #effbf7b5 28%, transparent 75%),
+    url('../assets/lecture.webp') center right / cover;
+  min-height: clamp(244px, 29vh, 350px);
+}
+.cloud-day .glass-lesson-content {
+  padding: clamp(20px, 2vw, 38px);
+}
+.cloud-day .glass-lesson-status,
+.cloud-day .glass-time {
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  font-size: clamp(15px, 1.2vw, 21px);
+  color: #113d38;
+  margin: 0 18px 16px 0;
+  padding: 0;
+  font-weight: 600;
+}
+.cloud-day .glass-lesson-status:before {
+  content: '';
+  height: 11px;
+  width: 11px;
+  background: var(--brand);
+  border-radius: 50%;
+  margin-right: 10px;
+}
+.cloud-day .glass-lesson h2 {
+  font: 700 clamp(30px, 2.7vw, 52px) / 1.25 var(--glass-display);
+  max-width: 72%;
+}
+.cloud-day .glass-course {
+  font-size: clamp(16px, 1.2vw, 22px);
+  margin-top: 8px;
+  text-shadow: 0 1px 3px white;
+}
+.cloud-day .glass-lesson-actions {
+  margin-top: clamp(17px, 2vw, 32px);
+  gap: 14px;
+}
+.cloud-day .glass-lesson-actions :is(.glass-primary, .glass-text-action) {
+  min-width: 0;
+  width: auto;
+  min-height: 44px;
+  height: auto;
+  padding: 11px 20px;
+  font-size: 17px;
+  background: var(--brand);
+  box-shadow: none;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  color: white;
+}
+.cloud-day .glass-lesson-actions .glass-text-action {
+  background: #ffffffdc;
+  color: #11463c;
+}
+.cloud-day .glass-lesson-actions button:hover {
+  filter: brightness(0.94);
+}
+.cloud-day .glass-prep,
+.cloud-day .glass-schedule {
+  padding: clamp(16px, 1.45vw, 27px);
+}
+.cloud-day .glass-section-title {
+  font-size: clamp(20px, 1.42vw, 26px);
+  font-weight: 650;
+}
+.cloud-day .glass-prep ul {
+  margin: 12px 0 0;
+}
+.cloud-day .glass-prep li {
+  min-height: clamp(44px, 5.3vh, 60px);
+  font-size: 17px;
+  border-top: 1px solid #e3eceb;
+  border-bottom: none;
+}
+.cloud-day .glass-prep-state {
+  font-size: 16px;
+  color: var(--brand);
+  background: none;
+}
+.cloud-day .glass-schedule-head .glass-text-action { font-size: 16px; }
+.cloud-day .glass-schedule-head {
+  margin-bottom: 16px;
+}
+.cloud-day .glass-schedule-list {
+  max-height: max(442px, 50vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.cloud-day .glass-schedule-row {
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-areas: 'time name' 'period room';
+  gap: 4px 22px;
+  position: relative;
+  padding: 14px 10px;
+  min-height: clamp(78px, 9vh, 103px);
+  border: 0;
+  font-size: 18px;
+}
+.cloud-day .glass-schedule-row:before,
+.cloud-day .glass-schedule-row:after {
+  content: '';
+  position: absolute;
+  left: 130px;
+  height: 100%;
+  width: 1px;
+  background: #bed4d2;
+}
+.cloud-day .glass-schedule-row:after {
+  height: 10px;
+  width: 10px;
+  left: 125px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--brand);
+}
+.cloud-day .glass-schedule-row[aria-current='true'] {
+  background: #def4f0;
+  border-radius: 8px;
+  color: #08423f;
+}
+.cloud-day .glass-schedule-row[aria-current='true']:after {
+  background: var(--brand);
+}
+.cloud-day .glass-schedule-row strong {
+  grid-area: name;
+  overflow-wrap: anywhere;
+}
+.cloud-day .glass-period,
+.cloud-day .glass-room {
+  grid-area: period;
+  min-height: 0;
+  min-width: 0;
+  justify-self: start;
+  overflow-wrap: anywhere;
+  display: block;
+  background: none;
+  padding: 0;
+  color: var(--glass-muted);
+  font-size: 14px;
+  text-align: left;
+}
+.cloud-day .glass-room {
+  grid-area: room;
+}
+.cloud-day .glass-schedule-time {
+  grid-area: time;
+  font-size: 16px;
+  color: inherit;
+}
+.glass-dashboard .qh-quick {
+  grid-template-columns: auto repeat(4, 1fr);
+  align-items: center;
+  padding: 12px 22px;
+  gap: 6px;
+}
+.glass-dashboard .qh-quick strong {
+  font-size: 20px;
+  padding-right: 20px;
+}
+.glass-dashboard .qh-quick a {
+  box-shadow: none;
+  border: none;
+  border-left: 1px solid #ddebe9;
+  border-radius: 0;
+  font-size: 16px;
+  padding: 14px 6px;
+}
+.glass-dashboard .qh-quick a:hover {
+  background: var(--brand-soft);
+}
+.glass-dashboard .qh-quick svg {
+  width: 26px;
+  height: 26px;
+}
+.cloud-motto {
+  text-align: center;
+  font:
+    600 17px SimSun,
+    serif;
+  letter-spacing: 0.25em;
+  color: #355d55;
+  margin: 24px auto;
+}
+@media (max-width: 1160px) {
+  .glass-dashboard .cloud-day {
+    grid-template-columns: 1fr;
+  }
+  .glass-dashboard .qh-quick {
+    grid-template-columns: 1fr 1fr;
+  }
+  .glass-dashboard .qh-quick strong {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 650px) {
+  .cloud-day .glass-lesson {
+    background-position: 75% center;
+  }
+  .cloud-day .glass-lesson-content {
+    background: #f6fff9a6;
+  }
+  .cloud-day .glass-lesson h2 {
+    max-width: 100%;
+  }
+  .glass-dashboard .qh-quick {
+    padding: 10px;
+    grid-template-columns: 1fr;
+  }
+  .cloud-day .glass-schedule-row {
+    font-size: 15px;
+  }
+}

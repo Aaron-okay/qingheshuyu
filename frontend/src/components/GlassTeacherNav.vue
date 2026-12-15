@@ -17,7 +17,6 @@ import { APP_BRAND_ICON, APP_BRAND_NAME, APP_BRAND_WORDMARK } from '../brand';
 import { assessmentTab, menuHref, type TeacherMenuItem } from '../navigation';
 import { appState, selectedTerm } from '../store';
 import type { CurrentUser } from '../types';
-import ThemeSwitcher from './ThemeSwitcher.vue';
 import WorkFinder from './WorkFinder.vue';
 import GlassDockIcon from './GlassDockIcon.vue';
 import LiquidNavSelection from './LiquidNavSelection.vue';
@@ -285,7 +284,6 @@ watch(collapsed, (isCollapsed) => {
       />
     </nav>
     <div class="glass-rail-footer">
-      <ThemeSwitcher />
       <el-select
         v-show="!collapsed"
         ref="termSelect"

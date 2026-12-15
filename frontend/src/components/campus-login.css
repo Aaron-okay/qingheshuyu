@@ -1,125 +1,56 @@
-body:has(.campus-login) {
-  min-width: 0;
-}
-
 .campus-login {
-  --login-ink: #19392d;
-  --login-muted: #516559;
-  --login-green: #236249;
-  --login-paper: #faf7ef;
-  --login-line: #c9d1c4;
+  --login-line: #98a79f;
+  --login-muted: #53675f;
+  --login-ink: #072f28;
+  --login-green: #006e5c;
+  --song: 'Songti SC', 'STSong', 'SimSun', serif;
   display: grid;
-  grid-template-columns: 57% 43%;
-  min-height: 100vh;
+  grid-template-columns: 62% 1fr;
+  align-items: center;
+  min-height: 100dvh;
+  background: #fcf9f2;
   color: var(--login-ink);
-  background: var(--login-paper);
-  font-family: DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif;
-  color-scheme: light;
+  font-family: 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
 }
-
-.campus-login-scene {
-  position: relative;
-  min-height: 100%;
-  isolation: isolate;
-  overflow: hidden;
-  background: #766449;
-}
-
-.campus-login-scene :is(img, video) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+.morning-art {
   height: 100%;
-  object-fit: cover;
-  object-position: center 60%;
-}
-
-.campus-login-scene::after {
-  content: '';
+  min-height: 0;
   position: absolute;
-  inset: auto 0 0;
-  height: 40%;
-  background: linear-gradient(0deg, #22180e50, transparent);
-  pointer-events: none;
+  inset: 0 auto 0 0;
+  width: 63%;
+  mask-image: linear-gradient(90deg, black 88%, transparent);
 }
-
-.campus-login-caption {
-  position: absolute;
-  z-index: 1;
-  inset: auto clamp(26px, 4.3vw, 75px) 6.5%;
-  color: #fff8e9;
-  margin: 0;
-  font-family: 'Songti SC', 'STSong', SimSun, serif;
-  font-size: clamp(1.75rem, 3.65vw, 4.5rem);
-  font-weight: 600;
-  line-height: 1.24;
-  letter-spacing: -0.018em;
-  text-shadow: 0 2px 8px #1f140e9c;
+.campus-login {
+  position: relative;
 }
-
-.campus-login-caption span {
-  display: block;
-}
-
-.campus-login-caption span:first-child {
-  font-size: 0.84em;
-}
-
 .campus-login-panel {
-  display: grid;
-  width: min(67%, 480px);
-  min-width: min(330px, 85%);
-  margin: 0 auto;
-  grid-template-rows: auto 1fr;
-  padding: clamp(24px, 5.4vh, 68px) 0 5vh;
+  grid-column: 2;
+  width: min(72%, 520px);
+  margin: auto;
+  padding: 40px 0;
+  position: relative;
 }
-
-.campus-login-brand {
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-  text-align: center;
-}
-
-.campus-login-brand img {
-  display: block;
-  width: clamp(144px, 14vw, 200px);
-  height: auto;
-}
-
-.campus-login-brand p {
-  margin: 0;
-  color: var(--login-muted);
-  font-family: 'Songti SC', STSong, SimSun, serif;
-  font-size: clamp(15px, 1.2vw, 18px);
-  line-height: 1.5;
-  letter-spacing: 0.09em;
-}
-
-.campus-login-content {
-  align-self: start;
-  padding-top: clamp(25px, 5.4vh, 66px);
-}
-
 .campus-login h1 {
+  font: 700 clamp(36px, 3.35vw, 64px) / 1.25 var(--song);
+  letter-spacing: 0.11em;
+  display: flex;
+  align-items: center;
   margin: 0;
-  color: var(--login-ink);
-  font-size: clamp(32px, 2.9vw, 44px);
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: normal;
 }
-
-.campus-login h1::after {
-  display: block;
-  width: 0.9em;
-  height: 5px;
-  margin-top: 0.21em;
-  border-radius: 5px;
-  background: #bc8a31;
-  content: '';
+.campus-login h1 svg {
+  width: 1.15em;
+  margin-left: 0.2em;
+  overflow: visible;
 }
-
+.field-mark {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 15px;
+  color: var(--login-muted);
+  pointer-events: none;
+  width: 21px;
+}
 .campus-login-intro {
   margin: 18px 0 clamp(25px, 4.6vh, 45px);
   color: var(--login-muted);
@@ -167,7 +98,7 @@ body:has(.campus-login) {
 }
 
 .campus-login-control input {
-  padding-right: 50px;
+  padding: 0 48px;
 }
 
 .campus-login-eye {
@@ -200,7 +131,7 @@ body:has(.campus-login) {
 }
 
 .campus-login button.campus-login-submit:disabled {
-  opacity: 0.77;
+  opacity: 0.9;
   cursor: not-allowed;
 }
 
@@ -248,41 +179,47 @@ body:has(.campus-login) {
   outline-offset: 3px;
 }
 
-@media (min-width: 761px) and (max-height: 800px) {
-  .campus-login-panel {
-    padding-block: 24px;
-  }
-  .campus-login-brand img {
-    width: clamp(130px, 12vw, 166px);
-  }
-  .campus-login-content {
-    padding-top: 23px;
-  }
-  .campus-login-intro {
-    margin-block: 13px 23px;
-  }
-  .campus-login-form {
-    gap: 17px;
-  }
-  .campus-login-field {
-    gap: 8px;
+.campus-login button.campus-login-submit {
+  font-family: var(--song);
+  letter-spacing: 0.06em;
+}
+.campus-login button.campus-login-submit {
+  letter-spacing: 0.35em;
+}
+.campus-login-intro {
+  letter-spacing: 0.07em;
+}
+@media (max-aspect-ratio: 3/2) and (min-width: 901px) {
+  .morning-art {
+    height: auto;
+    top: 50%;
+    transform: translateY(-50%);
+    mask-image: radial-gradient(ellipse 80% 63% at 30% 50%, black 60%, transparent);
   }
 }
-
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .campus-login {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
   }
-  .campus-login-scene {
-    min-height: 255px;
-  }
-  .campus-login-caption {
-    bottom: 10%;
+  .morning-art {
+    position: static;
+    width: 100%;
+    height: clamp(145px, 55vw, 320px);
+    object-fit: cover;
+    object-position: top;
+    mask-image: linear-gradient(black 83%, transparent);
   }
   .campus-login-panel {
-    padding: 26px 0 34px;
+    margin: 0;
+    width: min(85%, 460px);
+    padding: 12px 0 30px;
   }
-  .campus-login-content {
-    padding-top: 24px;
+  .campus-login-intro {
+    margin: 8px 0 20px;
+  }
+  .campus-login-form {
+    gap: 18px;
   }
 }

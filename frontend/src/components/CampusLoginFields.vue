@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { ArrowRight, Eye, EyeOff } from 'lucide-vue-next';
+import { ArrowRight, Eye, EyeOff, UserRound, LockKeyhole } from 'lucide-vue-next';
 import { feedback } from '../uiFeedback';
 
 const props = defineProps<{
@@ -42,24 +42,26 @@ async function copyTrace() {
   >
     <div class="campus-login-field">
       <label for="login-username">账号或答题编号</label>
-      <input
-        id="login-username"
-        v-model="identifier"
-        name="username"
-        autocomplete="username"
-        maxlength="80"
-        placeholder="输入账号或答题编号"
-        :disabled="busy"
-        required
-        spellcheck="false"
-        autocapitalize="none"
-        @input="emit('edit')"
-      />
+      <div class="campus-login-control">
+        <UserRound class="field-mark" aria-hidden="true" /><input
+          id="login-username"
+          v-model="identifier"
+          name="username"
+          autocomplete="username"
+          maxlength="80"
+          placeholder="输入账号或答题编号"
+          :disabled="busy"
+          required
+          spellcheck="false"
+          autocapitalize="none"
+          @input="emit('edit')"
+        />
+      </div>
     </div>
     <div class="campus-login-field">
       <label for="login-password">密码或个人口令</label>
       <div class="campus-login-control">
-        <input
+        <LockKeyhole class="field-mark" aria-hidden="true" /><input
           id="login-password"
           v-model="secret"
           name="password"
@@ -99,7 +101,7 @@ async function copyTrace() {
         <button type="button" @click="copyTrace">复制排查编号</button>
       </div>
       <p v-else-if="!error" class="campus-login-help">
-        忘记口令？请联系老师。忘记工作账号密码？请联系管理员。
+        忘记口令请联系老师。<br />忘记工作账号密码请联系管理员。
       </p>
     </div>
   </form>

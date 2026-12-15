@@ -3,7 +3,6 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { request, refreshCsrf, SessionExpiredError, PasswordChangeRequiredError } from '../api';
 import { appState, loadCatalogs } from '../store';
-import { loadTheme } from '../themes';
 import type { CurrentUser } from '../types';
 import CampusLoginFields from './CampusLoginFields.vue';
 import CampusLoginFrame from './CampusLoginFrame.vue';
@@ -56,7 +55,7 @@ async function login() {
       await router.replace('/');
       return;
     }
-    await Promise.all([loadCatalogs(), loadTheme()]);
+    await loadCatalogs();
     appState.user = authenticatedUser;
     if (authenticatedUser.role === 'admin' && !appState.catalogs.terms.length)
       await router.replace('/setup');

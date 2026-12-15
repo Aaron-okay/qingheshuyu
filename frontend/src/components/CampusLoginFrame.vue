@@ -1,62 +1,45 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { APP_BRAND_LOCKUP, APP_BRAND_NAME, APP_BRAND_TAGLINE } from '../brand';
-import classroomPoster from '../assets/login-classroom.webp';
-import classroomVideo from '../assets/login-classroom.mp4';
-
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-const allowMotion = ref(false);
-const classroomMotion = ref<HTMLVideoElement>();
-
-async function syncMotion() {
-  allowMotion.value = !motionPreference.matches;
-  await nextTick();
-  const video = classroomMotion.value;
-  if (!video) return;
-  if (document.hidden) video.pause();
-  else void video.play().catch(() => undefined);
-}
-
-onMounted(() => {
-  void syncMotion();
-  motionPreference.addEventListener('change', syncMotion);
-  document.addEventListener('visibilitychange', syncMotion);
-});
-onUnmounted(() => {
-  motionPreference.removeEventListener('change', syncMotion);
-  document.removeEventListener('visibilitychange', syncMotion);
-});
+import morning from '../assets/morning.webp';
+import { APP_BRAND_NAME } from '../brand';
 </script>
 
 <template>
   <main class="campus-login">
-    <div class="campus-login-scene" aria-hidden="true">
-      <img :src="classroomPoster" alt="" width="904" height="992" />
-      <video
-        v-if="allowMotion"
-        ref="classroomMotion"
-        :src="classroomVideo"
-        :poster="classroomPoster"
-        muted
-        playsinline
-        loop
-        preload="metadata"
-        disablepictureinpicture
-      ></video>
-      <p class="campus-login-caption"><span>推开一扇窗，</span><span>也推开更大的世界。</span></p>
-    </div>
+    <img
+      class="morning-art"
+      :src="morning"
+      :alt="APP_BRAND_NAME + ' · 为学生终生发展奠基！'"
+      fetchpriority="high"
+    />
     <div class="campus-login-panel">
-      <header class="campus-login-brand">
-        <img :src="APP_BRAND_LOCKUP" :alt="APP_BRAND_NAME" width="430" height="358" />
-        <p>{{ APP_BRAND_TAGLINE }}</p>
-      </header>
-      <div class="campus-login-content">
-        <h1 id="campus-login-title">登录</h1>
-        <p class="campus-login-intro">学生使用答题编号和口令；教师与管理员使用工作账号。</p>
-        <slot />
-      </div>
+      <h1 id="campus-login-title">
+        欢迎登录<svg viewBox="0 0 66 54" aria-hidden="true">
+          <path
+            d="M2 52Q19 47 30 24T64 4M14 46Q17 29 13 22Q23 34 14 46M18 44Q32 28 49 37Q31 31 18 44"
+            fill="#779a54"
+            stroke="#779a54"
+          />
+          <g fill="#d69a1f">
+            <path
+              v-for="i in 5"
+              :key="i"
+              d="M0 0Q-6 -6 0 -11Q5 -5 0 0M2 2Q9 -2 14 2Q8 7 2 2"
+              :transform="
+                'translate(' +
+                (25 + i * i * 1.22) +
+                ' ' +
+                (5 + (6 - i) ** 2 * 0.82) +
+                ') rotate(' +
+                i * 10 +
+                ')'
+              "
+            />
+          </g>
+        </svg>
+      </h1>
+      <p class="campus-login-intro">教师与学生共用此入口</p>
+      <slot />
     </div>
   </main>
 </template>
-
 <style src="./campus-login.css"></style>

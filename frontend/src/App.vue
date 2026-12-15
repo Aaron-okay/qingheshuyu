@@ -12,7 +12,6 @@ import {
   SESSION_EXPIRED_EVENT,
 } from './api';
 import { feedback } from './uiFeedback';
-import { loadTheme } from './themes';
 import type { CurrentUser } from './types';
 import LoginPanel from './components/LoginPanel.vue';
 import PasswordChangeDialog from './components/PasswordChangeDialog.vue';
@@ -81,7 +80,7 @@ async function bootstrap() {
       if (route.path !== '/') await router.replace('/');
       return;
     }
-    await Promise.all([loadCatalogs(), loadTheme()]);
+    await loadCatalogs();
     if (
       current() &&
       account.role === 'admin' &&

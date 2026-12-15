@@ -63,7 +63,7 @@ const showingTomorrow = computed(
   () => !otherLessons.value.length && !!tomorrowLessons.value.length,
 );
 const displayedLessons = computed(() =>
-  showingTomorrow.value ? tomorrowLessons.value : otherLessons.value,
+  showingTomorrow.value ? tomorrowLessons.value : availableLessons.value,
 );
 const selectedClass = computed(() =>
   termClasses.value.find((schoolClass) => schoolClass.id === selectedLesson.value?.class_id),
@@ -248,188 +248,205 @@ onBeforeUnmount(() => clearInterval(tick));
       </div>
     </header>
 
+    <AssessmentGuideBanner home @action="openAssessmentGuide" />
+
+    <div class="cloud-day">
+      <div class="glass-panels">
+        <section class="glass-lesson card-border-beam" aria-labelledby="glass-lesson-title">
+          <div class="glass-lesson-content">
+            <template v-if="selectedLesson">
+              <span class="glass-lesson-status">
+                {{
+                  selectedLesson.status === 'scheduled'
+                    ? nextUp?.id === selectedLesson.id
+                      ? '下一节课'
+                      : '待上课'
+                    : statusLabel(selectedLesson.status)
+                }}
+              </span>
+              <p class="glass-time">
+                {{ clockTime(selectedLesson.scheduled_at) }}–{{
+                  clockTime(selectedLesson.scheduled_ends_at)
+                }}
+              </p>
+              <h2 id="glass-lesson-title">{{ selectedLesson.class_name }}</h2>
+              <p class="glass-course">
+                {{ selectedLesson.course_name }} ·
+                {{
+                  selectedLesson.room_name ||
+                  (selectedLesson.venue === 'classroom' ? '普通教室' : '地点待确认')
+                }}
+                <span v-if="selectedClass?.student_count">
+                  · {{ selectedClass.student_count }} 人</span
+                >
+              </p>
+
+              <div class="glass-lesson-actions">
+                <el-button
+                  type="primary"
+                  class="glass-primary"
+                  :loading="busy"
+                  @click="enterLesson"
+                >
+                  {{
+                    selectedLesson.status === 'scheduled'
+                      ? '开始上课'
+                      : selectedLesson.status === 'in_progress'
+                        ? '继续课堂'
+                        : '查看课堂'
+                  }}
+                  <ArrowRight :size="24" aria-hidden="true" />
+                </el-button>
+                <button
+                  v-if="selectedLesson.venue !== 'classroom'"
+                  type="button"
+                  class="glass-text-action"
+                  @click="viewSeating"
+                >
+                  查看座位<ChevronRight :size="20" aria-hidden="true" />
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <h2 id="glass-lesson-title">今天暂无课程</h2>
+              <p class="glass-course glass-lesson-empty">
+                {{
+                  appState.user?.role === 'teacher'
+                    ? '可在我的课表安排课程，也可临时开课。'
+                    : '可在全校课表查看教师安排。'
+                }}
+              </p>
+              <div class="glass-lesson-actions">
+                <el-button
+                  v-if="termClasses.length"
+                  type="primary"
+                  class="glass-primary"
+                  @click="newLesson = true"
+                >
+                  临时开课<ArrowRight :size="23" aria-hidden="true" />
+                </el-button>
+                <el-button
+                  v-else
+                  type="primary"
+                  class="glass-primary"
+                  @click="router.push(appState.user?.role === 'admin' ? '/setup' : '/settings')"
+                >
+                  完成教学准备<ArrowRight :size="23" aria-hidden="true" />
+                </el-button>
+                <router-link class="glass-text-action" to="/timetable"
+                  >查看课表<ChevronRight :size="19" aria-hidden="true"
+                /></router-link>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <section class="glass-prep card-border-beam" aria-labelledby="glass-prep-title">
+          <h2 id="glass-prep-title" class="glass-section-title">课前准备</h2>
+          <ul>
+            <li>
+              <span class="glass-prep-icon" :class="{ 'is-ready': selectedLesson && rosterReady }"
+                ><Check v-if="selectedLesson && rosterReady" aria-hidden="true" /><Circle
+                  v-else
+                  aria-hidden="true"
+              /></span>
+              <strong>班级名单</strong>
+              <router-link class="glass-prep-state" to="/students">{{
+                selectedLesson ? (rosterReady ? '已导入' : '待导入') : '查看名单'
+              }}</router-link>
+            </li>
+            <li>
+              <span
+                class="glass-prep-icon"
+                :class="{ 'is-ready': selectedLesson && !readinessLoading && seatingReady }"
+                ><Check
+                  v-if="selectedLesson && !readinessLoading && seatingReady"
+                  aria-hidden="true" /><Circle v-else aria-hidden="true"
+              /></span>
+              <strong>座位方案</strong>
+              <router-link v-if="!selectedLesson" class="glass-prep-state" to="/seating"
+                >查看方案</router-link
+              >
+              <span v-else-if="selectedLesson.venue === 'classroom'" class="glass-prep-state"
+                >普通教室</span
+              >
+              <button v-else type="button" class="glass-prep-state" @click="viewSeating">
+                {{
+                  readinessLoading
+                    ? '检查中'
+                    : faultCount
+                      ? faultCount + ' 台故障 · ' + (seatingReady ? '已避开' : '请核对')
+                      : seatingReady
+                        ? '已发布'
+                        : '待编排'
+                }}
+              </button>
+            </li>
+            <li>
+              <span class="glass-prep-icon"><CalendarDays aria-hidden="true" /></span>
+              <strong>课堂任务</strong>
+              <router-link class="glass-prep-state" to="/assessment?tab=publications"
+                >查看发布</router-link
+              >
+            </li>
+          </ul>
+          <router-link v-if="pendingTasks.length" class="glass-followup" to="/followups">
+            {{ pendingTasks.length }} 项课后跟进<ChevronRight :size="15" aria-hidden="true" />
+          </router-link>
+        </section>
+      </div>
+
+      <section class="glass-schedule card-border-beam" aria-labelledby="glass-schedule-title">
+        <div class="glass-schedule-head">
+          <h2 id="glass-schedule-title" class="glass-section-title">
+            {{ showingTomorrow ? '明日课表' : '今日课表' }}
+          </h2>
+          <router-link class="glass-text-action" to="/timetable"
+            >查看课表<ChevronRight :size="19" aria-hidden="true"
+          /></router-link>
+        </div>
+        <div v-if="displayedLessons.length" class="glass-schedule-list">
+          <button
+            v-for="lesson in displayedLessons"
+            :key="lesson.id"
+            type="button"
+            class="glass-schedule-row"
+            :aria-current="lesson.id === selectedLesson?.id ? 'true' : undefined"
+            :class="{
+              finished: lesson.status === 'completed',
+              live: lesson.status === 'in_progress',
+            }"
+            @click="chooseLesson(lesson)"
+          >
+            <span class="glass-period">{{ lesson.period_label || '临时课堂' }}</span>
+            <span class="glass-schedule-time"
+              >{{ clockTime(lesson.scheduled_at) }}–{{ clockTime(lesson.scheduled_ends_at) }}</span
+            >
+            <strong>{{ lesson.class_name }}</strong>
+            <span class="glass-room">{{
+              lesson.room_name || (lesson.venue === 'classroom' ? '普通教室' : '地点待确认')
+            }}</span>
+          </button>
+        </div>
+        <p v-else class="glass-schedule-empty">
+          {{ selectedLesson ? '今天没有其他课次。' : '当前学期今天暂无课次。' }}
+        </p>
+      </section>
+    </div>
     <nav class="qh-quick" aria-label="常用操作">
-      <router-link to="/seating"><Armchair />座位编排</router-link
+      <strong>常用工具</strong> <router-link to="/seating"><Armchair />座位编排</router-link
       ><router-link to="/students"><Users />班级与学生</router-link
       ><router-link to="/assessment?tab=publications"><BookOpen />发布练习 / 考试</router-link
       ><router-link to="/followups"
         ><ClipboardCheck />课后跟进 <b>{{ pendingTasks.length }}</b></router-link
       >
     </nav>
-    <AssessmentGuideBanner home @action="openAssessmentGuide" />
-
-    <div class="glass-panels">
-      <section class="glass-lesson card-border-beam" aria-labelledby="glass-lesson-title">
-        <div class="glass-lesson-content">
-          <template v-if="selectedLesson">
-            <span v-if="selectedLesson.status !== 'scheduled'" class="glass-lesson-status">
-              {{ statusLabel(selectedLesson.status) }}
-            </span>
-            <h2 id="glass-lesson-title">{{ selectedLesson.class_name }}</h2>
-            <p class="glass-course">
-              {{ selectedLesson.course_name }} ·
-              {{
-                selectedLesson.room_name ||
-                (selectedLesson.venue === 'classroom' ? '普通教室' : '地点待确认')
-              }}
-            </p>
-            <p class="glass-time">
-              {{ clockTime(selectedLesson.scheduled_at) }}–{{
-                clockTime(selectedLesson.scheduled_ends_at)
-              }}
-            </p>
-            <div class="glass-lesson-actions">
-              <el-button type="primary" class="glass-primary" :loading="busy" @click="enterLesson">
-                {{
-                  selectedLesson.status === 'scheduled'
-                    ? '开始上课'
-                    : selectedLesson.status === 'in_progress'
-                      ? '继续课堂'
-                      : '查看课堂'
-                }}
-                <ArrowRight :size="24" aria-hidden="true" />
-              </el-button>
-              <button
-                v-if="selectedLesson.venue !== 'classroom'"
-                type="button"
-                class="glass-text-action"
-                @click="viewSeating"
-              >
-                查看座位<ChevronRight :size="20" aria-hidden="true" />
-              </button>
-            </div>
-          </template>
-          <template v-else>
-            <h2 id="glass-lesson-title">今天暂无课程</h2>
-            <p class="glass-course glass-lesson-empty">
-              {{
-                appState.user?.role === 'teacher'
-                  ? '可在我的课表安排课程，也可临时开课。'
-                  : '可在全校课表查看教师安排。'
-              }}
-            </p>
-            <div class="glass-lesson-actions">
-              <el-button
-                v-if="termClasses.length"
-                type="primary"
-                class="glass-primary"
-                @click="newLesson = true"
-              >
-                临时开课<ArrowRight :size="23" aria-hidden="true" />
-              </el-button>
-              <el-button
-                v-else
-                type="primary"
-                class="glass-primary"
-                @click="router.push(appState.user?.role === 'admin' ? '/setup' : '/settings')"
-              >
-                完成教学准备<ArrowRight :size="23" aria-hidden="true" />
-              </el-button>
-              <router-link class="glass-text-action" to="/timetable"
-                >查看课表<ChevronRight :size="19" aria-hidden="true"
-              /></router-link>
-            </div>
-          </template>
-        </div>
-      </section>
-
-      <section class="glass-prep card-border-beam" aria-labelledby="glass-prep-title">
-        <h2 id="glass-prep-title" class="glass-section-title">课前准备</h2>
-        <ul>
-          <li>
-            <span class="glass-prep-icon" :class="{ 'is-ready': selectedLesson && rosterReady }"
-              ><Check v-if="selectedLesson && rosterReady" aria-hidden="true" /><Circle
-                v-else
-                aria-hidden="true"
-            /></span>
-            <strong>班级名单</strong>
-            <router-link class="glass-prep-state" to="/students">{{
-              selectedLesson ? (rosterReady ? '已导入' : '待导入') : '查看名单'
-            }}</router-link>
-          </li>
-          <li>
-            <span
-              class="glass-prep-icon"
-              :class="{ 'is-ready': selectedLesson && !readinessLoading && seatingReady }"
-              ><Check
-                v-if="selectedLesson && !readinessLoading && seatingReady"
-                aria-hidden="true" /><Circle v-else aria-hidden="true"
-            /></span>
-            <strong>座位方案</strong>
-            <router-link v-if="!selectedLesson" class="glass-prep-state" to="/seating"
-              >查看方案</router-link
-            >
-            <span v-else-if="selectedLesson.venue === 'classroom'" class="glass-prep-state"
-              >普通教室</span
-            >
-            <button v-else type="button" class="glass-prep-state" @click="viewSeating">
-              {{
-                readinessLoading
-                  ? '检查中'
-                  : faultCount
-                    ? faultCount + ' 台故障 · ' + (seatingReady ? '已避开' : '请核对')
-                    : seatingReady
-                      ? '已发布'
-                      : '待编排'
-              }}
-            </button>
-          </li>
-          <li>
-            <span class="glass-prep-icon"><CalendarDays aria-hidden="true" /></span>
-            <strong>课堂任务</strong>
-            <router-link class="glass-prep-state" to="/assessment?tab=publications"
-              >查看发布</router-link
-            >
-          </li>
-        </ul>
-        <router-link v-if="pendingTasks.length" class="glass-followup" to="/followups">
-          {{ pendingTasks.length }} 项课后跟进<ChevronRight :size="15" aria-hidden="true" />
-        </router-link>
-      </section>
-    </div>
-
     <ClassLectureReview
       v-if="appState.user?.role === 'teacher'"
       :key="appState.termId"
       :classes="termClasses"
       :preferred-class-id="selectedLesson?.class_id"
     />
-
-    <section class="glass-schedule card-border-beam" aria-labelledby="glass-schedule-title">
-      <div class="glass-schedule-head">
-        <h2 id="glass-schedule-title" class="glass-section-title">
-          {{ showingTomorrow ? '明日安排' : '今日安排' }}
-        </h2>
-        <router-link class="glass-text-action" to="/timetable"
-          >查看课表<ChevronRight :size="19" aria-hidden="true"
-        /></router-link>
-      </div>
-      <div v-if="displayedLessons.length" class="glass-schedule-list">
-        <button
-          v-for="lesson in displayedLessons"
-          :key="lesson.id"
-          type="button"
-          class="glass-schedule-row"
-          :class="{
-            finished: lesson.status === 'completed',
-            live: lesson.status === 'in_progress',
-          }"
-          @click="chooseLesson(lesson)"
-        >
-          <span class="glass-period">{{ lesson.period_label || '临时课堂' }}</span>
-          <span class="glass-schedule-time"
-            >{{ clockTime(lesson.scheduled_at) }}–{{ clockTime(lesson.scheduled_ends_at) }}</span
-          >
-          <strong>{{ lesson.class_name }}</strong>
-          <span class="glass-room">{{
-            lesson.room_name || (lesson.venue === 'classroom' ? '普通教室' : '地点待确认')
-          }}</span>
-        </button>
-      </div>
-      <p v-else class="glass-schedule-empty">
-        {{ selectedLesson ? '今天没有其他课次。' : '当前学期今天暂无课次。' }}
-      </p>
-    </section>
 
     <div v-if="setupProgress && !setupProgress.complete" class="setup-dashboard-notice">
       <div>
@@ -438,6 +455,9 @@ onBeforeUnmount(() => clearInterval(tick));
       </div>
       <el-button @click="router.push('/setup')">继续配置</el-button>
     </div>
+    <p class="cloud-motto">为学生终生发展奠基！</p>
     <NewLessonDialog v-model="newLesson" @created="load" />
   </div>
 </template>
+
+<style src="./CloudDay.css"></style>
